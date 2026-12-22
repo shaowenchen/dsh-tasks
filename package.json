@@ -1,7 +1,7 @@
 {
   "name": "dsh-tasks-plugin",
   "version": "0.1.0",
-  "description": "DeepSeek Harness Tasks: a user-prompt timeline with search, period/status filters, cumulative token and model usage, live running-session model speed, overview deltas for total tasks and tokens, and 1s/10s polling.",
+  "description": "DeepSeek Harness Tasks: a user-prompt timeline with search, period/status filters, cumulative token and model usage, summed live running-session model speed, overview deltas for total tasks and tokens, and 1s/10s polling.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {

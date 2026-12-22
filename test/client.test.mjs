@@ -171,6 +171,7 @@ test('client bundle registers sidebar entry and main panel with locale dictionar
   assert.ok(dicts.zh['delta.tasks'] && dicts.en['delta.tasks'])
   assert.ok(dicts.zh['delta.tokens'] && dicts.en['delta.tokens'])
   assert.ok(dicts.zh['models.liveSpeedTitle'] && dicts.en['models.liveSpeedTitle'])
+  assert.ok(dicts.zh['models.taskLiveSpeedTitle'] && dicts.en['models.taskLiveSpeedTitle'])
   assert.ok(dicts.zh['models.liveSpeedUnknown'] && dicts.en['models.liveSpeedUnknown'])
   const sidebar = host.registrations.find((r) => r.slot === 'sidebar.panellist')
   assert.equal(sidebar.options.id, 'tasks')
@@ -397,7 +398,7 @@ test('model panel speed ignores historical averages while task cards keep the en
   assert.equal(container.querySelector('.dskt-model-speed').textContent, '100.0 tok/s')
 })
 
-test('model panel live speed aggregates all running sessions, including ones outside the selected period', async (t) => {
+test('model panel live speed sums all running sessions, including ones outside the selected period', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const data = payload()
   data.tasks[0].models[0].generationMs = 2000
@@ -432,12 +433,14 @@ test('model panel live speed aggregates all running sessions, including ones out
   }
   state.data = next
   await act(async () => poll())
-  assert.equal(speed().textContent, '300.0 tok/s')
+  assert.equal(speed().textContent, '600.0 tok/s')
   assert.equal(speed().getAttribute('data-live'), 'true')
-  assert.match(speed().getAttribute('title'), /当前全部运行中会话/)
+  assert.match(speed().getAttribute('title'), /直接求和/)
+  assert.equal(container.querySelector('.dskt-model-speed').textContent, '200.0 tok/s')
+  assert.match(container.querySelector('.dskt-model-speed').getAttribute('title'), /本任务/)
 })
 
-test('live model speed uses a sliding window; ended tasks leave the model panel but task cards keep the average', async (t) => {
+test('ended tasks leave the model panel while task cards keep the average', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const data = payload()
   const model = data.tasks[0].models[0]
