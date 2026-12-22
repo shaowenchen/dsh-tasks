@@ -71,7 +71,6 @@ function payload() {
   return {
     ok: true,
     generatedAt: now,
-    tags: ['视频', '重要'],
     scheduled: [{ id: 's1', title: '每日巡检', kind: 'cron', expression: '0 9 * * *', timeZone: 'Asia/Shanghai', status: 'active', scheduledAt: new Date(now + 3600000).toISOString(), lastDelivery: { deliveredAt: new Date(now).toISOString(), targetSessionId: 'sess-1' } }],
     stats: {},
     error: null,
@@ -81,20 +80,20 @@ function payload() {
         status: 'running', live: true, error: null, turns: 2, turnsStarted: 2, steps: 9, toolCalls: 14, calls: 9,
         usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 },
         models: [{ provider: 'self', model: 'deepseek-v4.1-flash', calls: 9, usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 } }],
-        tags: ['视频'], note: '复查一下', prompt: '做个任务面板', lastAnswer: '完成',
+        note: '复查一下', prompt: '做个任务面板', lastAnswer: '完成',
       },
       {
         id: 'sess-2', title: '上月的旧任务', cwd: '/home/u/old', createdAt: now - 40 * 86400000, updatedAt: now - 40 * 86400000,
         status: 'idle', live: false, error: null, turns: 1, turnsStarted: 1, steps: 3, toolCalls: 2, calls: 3,
         usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, calls: 3 },
         models: [{ provider: 'codeplan', model: 'azure/gpt-6.3-astra', calls: 3, usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, calls: 3 } }],
-        tags: ['重要'], note: null, prompt: '旧任务', lastAnswer: '好', todo: null,
+        note: null, prompt: '旧任务', lastAnswer: '好', todo: null,
       },
       {
         id: 'sess-3', title: '出错的任务', cwd: '/home/u/code', createdAt: now - 172800000, updatedAt: now - 172800000,
         status: 'error', live: false, error: 'ECONNRESET', turns: 1, turnsStarted: 1, steps: 1, toolCalls: 0, calls: 1,
         usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, total: 15, calls: 1 },
-        models: [], tags: [], note: null, prompt: 'x', lastAnswer: null, todo: null,
+        models: [], note: null, prompt: 'x', lastAnswer: null, todo: null,
       },
     ],
   }
@@ -124,10 +123,6 @@ async function renderPanel({ data = payload(), fetchImpl } = {}) {
       posts.push(body)
       const next = JSON.parse(JSON.stringify(state.data))
       const target = next.tasks.find((t) => t.id === body.id)
-      if (body.op === 'setTags' && target) {
-        target.tags = body.tags
-        next.tags = [...new Set(next.tasks.flatMap((t) => t.tags))]
-      }
       if (body.op === 'setNote' && target) target.note = body.note
       state.data = next
       return { ok: true, status: 200, json: async () => next }
@@ -288,18 +283,19 @@ test('period tabs switch between today, week, month and all', async () => {
   assert.match(container.textContent, /出错的任务/)
 })
 
-test('tag UI is absent while note editing remains available', async () => {
-  const { container, posts } = await renderPanel()
+test('the payload and UI expose notes without retired metadata', async () => {
+  const { container, posts, state } = await renderPanel()
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   assert.equal(container.querySelector('.dskt-tags'), null)
   assert.equal(container.querySelector('.dskt-tasktag-add'), null)
   assert.equal(container.querySelector('.dskt-tag-input'), null)
   assert.doesNotMatch(container.textContent, /#视频|#重要/)
   assert.doesNotMatch(container.querySelector('.dskt-search').placeholder, /标签|tags/i)
+  assert.equal('tags' in state.data, false)
+  assert.equal('tags' in state.data.tasks[0], false)
   const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
   await act(async () => click(toggle))
   assert.ok(container.querySelector('.dskt-note'))
-  assert.equal(posts.some((p) => p.op === 'setTags'), false)
 })
 
 test('search filters by title and shows empty state', async () => {

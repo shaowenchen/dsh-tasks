@@ -2,16 +2,13 @@
 /**
  * dsh-tasks — standalone CLI for dsh-tasks-plugin.
  *
- * Reads the same session logs and tag/note storage as the host plugin, so it
+ * Reads the same session logs and note storage as the host plugin, so it
  * works offline (dsh web does not need to be running):
  *
- *   dsh-tasks list [--period current|week|month|all] [--tag <t>] [--status <s>] [--json]
+ *   dsh-tasks list [--period current|week|month|all] [--status <s>] [--json]
  *   dsh-tasks show <id> [--json]
- *   dsh-tasks stats [--period <p>] [--tag <t>] [--json]
- *   dsh-tasks tag <id> <tag...>
- *   dsh-tasks untag <id> <tag...>
+ *   dsh-tasks stats [--period <p>] [--json]
  *   dsh-tasks note <id> <text...>
- *   dsh-tasks tags
  *
  * Data home: $DSH_HOME (default ~/.dsh). Override the sessions root with
  * $DSH_TASKS_SESSIONS and the storage file with $DSH_TASKS_STORE.
@@ -23,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
-  buildTask, normalizeTags, scanSessionRoot,
+  buildTask, scanSessionRoot,
 } from '../lib/core.js'
 
 function dshHome() {
@@ -105,7 +102,7 @@ async function loadTasks() {
     .filter((summary) => !(summary.delegationDepth > 0) && summary.origin !== 'subagent' && summary.origin !== 'side')
     .map((summary) => {
       const meta = metas[summary.id] ?? {}
-      const task = buildTask(summary, { tags: normalizeTags(meta.tags ?? []) })
+      const task = buildTask(summary)
       task.note = meta.note ?? null
       return task
     })
@@ -117,10 +114,6 @@ async function loadTasks() {
 function filterTasks(tasks, options) {
   let out = tasks
   if (options.period) out = out.filter((task) => matchesPeriod(task, options.period))
-  if (options.tag) {
-    const wanted = options.tag.toLowerCase()
-    out = out.filter((task) => task.tags.some((tag) => tag.toLowerCase() === wanted))
-  }
   if (options.status) out = out.filter((task) => task.status === options.status)
   return out
 }
@@ -131,12 +124,10 @@ function parseOptions(argv) {
     const arg = argv[i]
     if (arg === '--json') options.json = true
     else if (arg === '--period' || arg === '-p') options.period = argv[++i]
-    else if (arg === '--tag' || arg === '-t') options.tag = argv[++i]
     else if (arg === '--status' || arg === '-s') options.status = argv[++i]
     else if (arg === '--limit' || arg === '-n') options.limit = Number(argv[++i])
     else if (arg === '--help' || arg === '-h') options.help = true
     else if (arg.startsWith('--period=')) options.period = arg.slice(9)
-    else if (arg.startsWith('--tag=')) options.tag = arg.slice(6)
     else if (arg.startsWith('--status=')) options.status = arg.slice(9)
     else options._.push(arg)
   }
@@ -148,13 +139,10 @@ function usage() {
     'Usage: dsh-tasks <command> [options]',
     '',
     'Commands:',
-    '  list [--period current|week|month|all] [--tag <t>] [--status <s>] [--json] [--limit N]',
+    '  list [--period current|week|month|all] [--status <s>] [--json] [--limit N]',
     '  show <id> [--json]',
-    '  stats [--period <p>] [--tag <t>] [--json]',
-    '  tag <id> <tag...>',
-    '  untag <id> <tag...>',
+    '  stats [--period <p>] [--json]',
     '  note <id> <text...>',
-    '  tags',
     '  sessions-root        print the sessions directory in use',
     '',
   ].join('\n'))
@@ -172,11 +160,10 @@ function printTasks(tasks, options) {
   const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : tasks.length
   for (const task of tasks.slice(0, limit)) {
     const title = task.title || '(untitled)'
-    const tags = task.tags.length ? ` [${task.tags.map((t) => `#${t}`).join(' ')}]` : ''
     const models = task.models.map((m) => `${m.provider}/${m.model}`).join(',')
     process.stdout.write(
       `${task.id}\t${task.status.padEnd(11)}\t${formatTokens(task.usage.total).padStart(7)} tok\t`
-      + `${String(task.calls).padStart(4)} calls\t${formatTime(task.updatedAt)}\t${title}${tags}\n`,
+      + `${String(task.calls).padStart(4)} calls\t${formatTime(task.updatedAt)}\t${title}\n`,
     )
     process.stdout.write(
       `\t${' '.repeat(11)}\t${' '.repeat(7)}     \t`
@@ -255,25 +242,6 @@ async function main() {
     }
     return
   }
-  if (command === 'tag' || command === 'untag') {
-    const id = options._[1]
-    const incoming = normalizeTags(options._.slice(2))
-    if (!id || incoming.length === 0) {
-      process.stderr.write(`usage: dsh-tasks ${command} <id> <tag...>\n`)
-      process.exitCode = 1
-      return
-    }
-    const store = loadStore()
-    const current = store.tables.metas[id] ?? { tags: [], note: null }
-    const currentTags = normalizeTags(current.tags ?? [])
-    const nextTags = command === 'tag'
-      ? normalizeTags([...currentTags, ...incoming])
-      : currentTags.filter((tag) => !incoming.some((item) => item.toLowerCase() === tag.toLowerCase()))
-    store.tables.metas[id] = { ...current, tags: nextTags, note: current.note ?? null, updatedAt: new Date().toISOString() }
-    saveStore(store)
-    process.stdout.write(`${id}: tags ${JSON.stringify(nextTags)}\n`)
-    return
-  }
   if (command === 'note') {
     const id = options._[1]
     const note = options._.slice(2).join(' ').trim()
@@ -283,19 +251,10 @@ async function main() {
       return
     }
     const store = loadStore()
-    const current = store.tables.metas[id] ?? { tags: [], note: null }
-    store.tables.metas[id] = { ...current, tags: normalizeTags(current.tags ?? []), note: note || null, updatedAt: new Date().toISOString() }
+    const current = store.tables.metas[id] ?? { note: null }
+    store.tables.metas[id] = { ...current, note: note || null, updatedAt: new Date().toISOString() }
     saveStore(store)
     process.stdout.write(`${id}: note ${JSON.stringify(note || null)}\n`)
-    return
-  }
-  if (command === 'tags') {
-    const store = loadStore()
-    const counts = new Map()
-    for (const task of tasks) for (const tag of task.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
-    for (const tag of Object.keys(store.tables.metas).length ? [...counts.entries()].sort((a, b) => b[1] - a[1]) : []) {
-      process.stdout.write(`#${tag[0]} (${tag[1]})\n`)
-    }
     return
   }
   process.stderr.write(`unknown command: ${command}\n`)

@@ -107,7 +107,7 @@ const baseEvents = (now) => [
   { type: 'session/title', seq: 5, time: now + 5, data: { title: '任务一', messageSeqs: [0], source: { kind: 'fallback' } } },
 ]
 
-test('host plugin serves GET snapshot, tags, notes and tool through /api/dsh.tasks', async () => {
+test('host plugin serves GET snapshot, notes and tool through /api/dsh.tasks', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-'))
   const now = Date.now()
   const p1 = await writeLog(root, 'session-a', baseEvents(now))
@@ -139,6 +139,8 @@ test('host plugin serves GET snapshot, tags, notes and tool through /api/dsh.tas
   const payload = await res.json()
   assert.equal(payload.ok, true)
   assert.equal(payload.tasks.length, 2)
+  assert.equal('tags' in payload, false)
+  assert.equal('tags' in payload.tasks[0], false)
   const a = payload.tasks.find((t) => t.id === 'session-a')
   const b = payload.tasks.find((t) => t.id === 'session-b')
   assert.equal(a.status, 'running')
@@ -149,16 +151,12 @@ test('host plugin serves GET snapshot, tags, notes and tool through /api/dsh.tas
   assert.equal(payload.scheduled[0].title, '每日巡检')
   assert.equal(payload.stats.total, 2)
 
-  // POST setTags
-  const tagRes = await route.fetch(new Request('http://local/api/dsh.tasks', {
+  // Removed operations are rejected.
+  const removedOpRes = await route.fetch(new Request('http://local/api/dsh.tasks', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ op: 'setTags', id: 'session-b', tags: ['#旧项目', ' maintenance ', '旧项目'] }),
+    body: JSON.stringify({ op: 'setTags', id: 'session-b', tags: ['legacy'] }),
   }))
-  const tagged = await tagRes.json()
-  assert.equal(tagRes.status, 200)
-  assert.deepEqual(tagged.tasks.find((t) => t.id === 'session-b').tags, ['旧项目', 'maintenance'])
-  assert.deepEqual([...tagged.tags].sort(), ['maintenance', '旧项目'].sort())
-  assert.equal(tagged.updated.tags.length, 2)
+  assert.equal(removedOpRes.status, 400)
 
   // POST setNote
   const noteRes = await route.fetch(new Request('http://local/api/dsh.tasks', {
@@ -174,18 +172,16 @@ test('host plugin serves GET snapshot, tags, notes and tool through /api/dsh.tas
   }))
   assert.equal(badRes.status, 400)
 
-  // Tool: tag/untag/note/list
+  // Tool: note/list; retired actions are no longer in the schema.
   const tool = tools.get('task_manage')
+  assert.deepEqual(tool.parameters.properties.action.enum, ['list', 'note', 'refresh'])
+  assert.equal('tag' in tool.parameters.properties, false)
+  assert.equal('tags' in tool.parameters.properties, false)
   const listed = await tool.execute({ action: 'list', period: 'week' })
   assert.equal(listed.total, 1)
   assert.equal(listed.tasks[0].id, 'session-a')
-  const taggedTool = await tool.execute({ action: 'tag', id: 'session-a', tags: ['weekly-review'] })
-  assert.deepEqual(taggedTool.tags, ['weekly-review'])
-  const untagged = await tool.execute({ action: 'untag', id: 'session-a', tags: ['weekly-review'] })
-  assert.deepEqual(untagged.tags, [])
-  const listedTag = await tool.execute({ action: 'list', period: 'all', tag: 'maintenance' })
-  assert.equal(listedTag.total, 1)
-  assert.equal(listedTag.tasks[0].id, 'session-b')
+  assert.equal('tags' in listed.tasks[0], false)
+  await assert.rejects(() => tool.execute({ action: 'tag', id: 'session-a', tags: ['weekly-review'] }), /unknown action/)
   const refreshed = await tool.execute({ action: 'refresh' })
   assert.equal(refreshed.refreshed, true)
 })

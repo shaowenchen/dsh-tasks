@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import {
-  buildTask, createSummary, foldEvent, foldEvents, isBlank, isLegacyModel, normalizeTag, normalizeTags,
+  buildTask, createSummary, foldEvent, foldEvents, isBlank, isLegacyModel,
   readSessionFile, scanSessionRoot, streamTiming, tokensPerSecond, deriveStatus, STATUS,
 } from '../lib/core.js'
 
@@ -30,7 +30,7 @@ function sampleEvents() {
 test('foldEvents aggregates usage, models, todos and status', () => {
   const summary = createSummary({ id: 's1', cwd: '/tmp/p', createdAt: 900 })
   foldEvents(summary, sampleEvents())
-  const task = buildTask(summary, { tags: ['work'], live: false })
+  const task = buildTask(summary, { live: false })
   assert.equal(task.id, 's1')
   assert.equal(task.title, '实现功能')
   assert.equal(task.status, STATUS.IDLE)
@@ -49,7 +49,6 @@ test('foldEvents aggregates usage, models, todos and status', () => {
   assert.equal(task.todo.completed, 1)
   assert.equal(task.todo.inProgress, 1)
   assert.equal(task.todo.pending, 1)
-  assert.deepEqual(task.tags, ['work'])
   assert.equal(task.prompt, '实现一个功能')
   assert.equal(task.lastAnswer, '完成')
 })
@@ -163,14 +162,6 @@ test('blank sessions derive blank and are isBlank', () => {
   const s = createSummary({ id: 'blank', createdAt: 5 })
   assert.equal(isBlank(s), true)
   assert.equal(deriveStatus(s), STATUS.BLANK)
-})
-
-test('normalizeTag and normalizeTags dedupe and trim', () => {
-  assert.equal(normalizeTag('  #Work  '), 'Work')
-  assert.equal(normalizeTag(''), null)
-  assert.equal(normalizeTag('   '), null)
-  assert.deepEqual(normalizeTags([' a ', '#A', 'b', null, '  ', 'b', 'c']), ['a', 'b', 'c'])
-  assert.ok(normalizeTag('x'.repeat(100)).length <= 32)
 })
 
 test('readSessionFile reads compressed and raw jsonl logs', async () => {

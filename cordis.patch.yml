@@ -1,6 +1,6 @@
 # Bundle patch layer for dsh-tasks-plugin: one host row that registers the
 # authenticated `/api/dsh.tasks` route, the `task_manage` tool and the
-# `dsh_tasks_plugin` tag/note storage domain. The `dsh.client` declaration in
+# `dsh_tasks_plugin` note storage domain. The `dsh.client` declaration in
 # package.json loads the auto-refreshing day/hour timeline from ./lib/client.js.
 - insert:
     - id: dsh-tasks-plugin

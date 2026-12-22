@@ -95,28 +95,24 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
 
 ## Agent tool
 
-The host registers the model-facing `task_manage` tool. The `tag` / `untag` actions and `tag` list filter are retained for backwards-compatible data access; the Tasks UI does not display or edit tags.
+The host registers the model-facing `task_manage` tool:
 
 ```
-action: list | tag | untag | note | refresh
-  list      optional: period week|month|all, tag, status, limit
-  tag/untag: id, tags[]
+action: list | note | refresh
+  list      optional: period week|month|all, status, limit
   note:     id, note
   refresh:  force rescan of session logs
 ```
 
 ## CLI (offline)
 
-The package ships `dsh-tasks`, which reads the same session logs and metadata storage without needing the web server running. The CLI retains the `current` period name and its tag utilities for backwards compatibility:
+The package ships `dsh-tasks`, which reads the same session logs and note storage without needing the web server running. The CLI retains the `current` period name:
 
 ```sh
-dsh-tasks list --period current|week|month|all [--tag t] [--status s] [--json]
+dsh-tasks list --period current|week|month|all [--status s] [--json]
 dsh-tasks show <session-id>
 dsh-tasks stats --period month --json
-dsh-tasks tag <session-id> work urgent
-dsh-tasks untag <session-id> urgent
 dsh-tasks note <session-id> "follow up"
-dsh-tasks tags
 ```
 
 Data home is `$DSH_HOME` (default `~/.dsh`); override with `$DSH_TASKS_SESSIONS` and `$DSH_TASKS_STORE`.
@@ -125,10 +121,10 @@ Data home is `$DSH_HOME` (default `~/.dsh`); override with `$DSH_TASKS_SESSIONS`
 
 The host registers one authenticated exact Fetch route on the `/api` channel:
 
-- `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, tags, stats, error }`
-- `POST /api/dsh.tasks` — body `{ op: "setTags", id, tags }`, `{ op: "setNote", id, note }` or `{ op: "refresh" }`; returns the refreshed payload plus `updated`
+- `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, stats, error }`
+- `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }` or `{ op: "refresh" }`; returns the refreshed payload plus `updated`
 
-Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`); existing tag metadata, if present, is left untouched.
+Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`); existing legacy metadata fields, if present, are left untouched.
 
 ## Files
 
