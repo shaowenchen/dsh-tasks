@@ -287,13 +287,13 @@ test('the UI hides note editing while the API payload retains notes', async () =
   assert.doesNotMatch(container.querySelector('.dskt-search').placeholder, /标签|tags/i)
   assert.equal('tags' in state.data, false)
   assert.equal('tags' in state.data.tasks[0], false)
-  const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
-  await act(async () => click(toggle))
+  assert.equal(container.querySelector('.dskt-detail'), null)
   assert.equal(container.querySelector('.dskt-note'), null)
   assert.equal(container.querySelector('textarea'), null)
   assert.equal(container.querySelector('[class*="note"]'), null)
   assert.doesNotMatch(container.textContent, /📝|复查一下/)
   assert.match(state.data.tasks[0].note, /复查一下/)
+  assert.equal(posts.some((p) => p.op === 'setNote'), false)
 })
 
 test('search filters by title and shows empty state', async () => {
@@ -308,40 +308,27 @@ test('search filters by title and shows empty state', async () => {
   assert.doesNotMatch(container.textContent, /出错的任务/)
 })
 
-test('expanded details omit legacy note content and keep the prompt', async () => {
-  const { container, posts } = await renderPanel()
-  const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
-  await act(async () => click(toggle))
-  const detail = container.querySelector('.dskt-detail')
-  assert.match(detail.textContent, /最新 Prompt/)
-  assert.doesNotMatch(detail.textContent, /备注|Note/)
-  assert.equal(detail.querySelector('textarea, .dskt-note, .dskt-note-row, .dskt-btn-primary'), null)
-  assert.equal(posts.some((p) => p.op === 'setNote'), false)
-})
-
-test('expanded details show only the latest user prompt and a clear empty state', async () => {
+test('task cards have no show-details expansion', async () => {
   const { container } = await renderPanel()
-  const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
-  await act(async () => click(toggle))
-  const detail = container.querySelector('.dskt-detail')
-  assert.match(detail.textContent, /最新 Prompt/)
-  assert.match(detail.textContent, /做个任务面板/)
-  assert.doesNotMatch(detail.textContent, /最近回复/)
-  assert.equal(detail.querySelectorAll('.dskt-detail-text').length, 1)
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  const card = container.querySelector('.dskt-task')
+  assert.equal(card.querySelector('.dskt-detail'), null)
+  assert.equal(card.querySelector('.dskt-toggle'), null)
+  assert.equal(card.querySelector('[aria-expanded]'), null)
+  assert.doesNotMatch(card.textContent, /展开详情|Show details|收起详情|Hide details/)
 })
 
-test('expanded details show an empty prompt message when none exists', async () => {
+test('task cards show an empty prompt placeholder when no prompt exists', async () => {
   const data = payload()
   data.tasks[0].prompt = null
+  data.tasks[0].promptFull = null
   const { container } = await renderPanel({ data })
-  const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
-  await act(async () => click(toggle))
-  const detail = container.querySelector('.dskt-detail')
-  assert.match(detail.textContent, /暂无用户 Prompt/)
-  assert.equal(detail.querySelectorAll('.dskt-detail-text').length, 1)
+  const prompt = container.querySelector('.dskt-task .dskt-prompt')
+  assert.equal(prompt.textContent, '暂无用户 Prompt')
+  assert.equal(prompt.getAttribute('data-empty'), 'true')
 })
 
-test('task cards show a clipped prompt excerpt and keep full text in title and details', async () => {
+test('task cards show a clipped prompt excerpt with full text in the tooltip', async () => {
   const longPrompt = '第一行内容  \n' + '很长的提示词'.repeat(30)
   const data = payload()
   data.tasks[0].prompt = longPrompt
@@ -363,12 +350,6 @@ test('task cards show a clipped prompt excerpt and keep full text in title and d
   assert.ok(excerpt.textContent.endsWith('…'))
   assert.equal(excerpt.getAttribute('title'), longPrompt)
   assert.match(cards[1].querySelector('.dskt-prompt').textContent, /另一条任务自己的 prompt/)
-  const toggle = [...cards[0].querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
-  await act(async () => click(toggle))
-  const detail = cards[0].querySelector('.dskt-detail')
-  assert.match(detail.textContent, /很长的提示词/)
-  assert.ok(detail.querySelector('.dskt-detail-text').textContent.includes('第一行内容'))
-  assert.equal(detail.querySelector('.dskt-detail-text').textContent, longPrompt)
 })
 
 test('task cards omit open-session actions while the right chevron still opens the session', async () => {
@@ -377,11 +358,8 @@ test('task cards omit open-session actions while the right chevron still opens t
   const { container } = await renderPanel({ workspace })
   const card = container.querySelector('.dskt-task')
   assert.equal([...card.querySelectorAll('button')].filter((el) => el.textContent.includes('打开会话')).length, 0)
-  assert.equal([...card.querySelectorAll('.dskt-detail .dskt-btn')].length, 0)
-  const toggle = [...card.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
-  await act(async () => click(toggle))
-  assert.equal(card.querySelector('.dskt-detail .dskt-btn'), null)
-  assert.match(card.querySelector('.dskt-detail').textContent, /ID: sess-1:0/)
+  assert.equal(card.querySelector('.dskt-toggle'), null)
+  assert.equal(card.querySelector('.dskt-detail'), null)
   const icon = card.querySelector('.dskt-iconbtn')
   assert.equal(icon.getAttribute('title'), '打开')
   assert.equal(icon.getAttribute('aria-label'), '打开')
@@ -481,7 +459,7 @@ test('a new panel opens on Running and gives a clear empty state', async () => {
   assert.equal(container.querySelectorAll('.dskt-task').length, 1)
 })
 
-test('a poll across day boundaries keeps the card, expansion and scroll anchor', async (t) => {
+test('a poll across day boundaries keeps the card, focus and scroll anchor', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const { container, state, posts } = await renderPanel()
   const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
@@ -489,9 +467,8 @@ test('a poll across day boundaries keeps the card, expansion and scroll anchor',
   // All keeps a task visible when its prompt time crosses a day boundary.
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   const card = root.querySelector('.dskt-task')
-  await act(async () => click(card.querySelector('.dskt-toggle')))
-  const toggle = card.querySelector('.dskt-toggle')
-  toggle.focus()
+  const icon = card.querySelector('.dskt-iconbtn')
+  icon.focus()
   root.scrollTop = 240
   const next = structuredClone(state.data)
   next.tasks[0].latestUserPromptAt -= 86400000
@@ -502,8 +479,7 @@ test('a poll across day boundaries keeps the card, expansion and scroll anchor',
   await act(async () => poll())
   assert.equal(root.querySelector('.dskt-task'), card)
   assert.match(card.textContent, /跨天更新/)
-  assert.ok(card.querySelector('.dskt-detail'))
-  assert.equal(document.activeElement, card.querySelector('.dskt-toggle'))
+  assert.equal(document.activeElement, card.querySelector('.dskt-iconbtn'))
   assert.equal(root.scrollTop, 280)
   assert.deepEqual(posts, [])
   state.data = structuredClone(next)
@@ -513,7 +489,17 @@ test('a poll across day boundaries keeps the card, expansion and scroll anchor',
   await act(async () => poll())
   assert.equal(root.querySelector('.dskt-task'), null)
   await act(async () => click(root.querySelector('.dskt-statuschip[data-tone="brand"]')))
-  assert.ok(root.querySelector('.dskt-detail'))
+  assert.ok(root.querySelector('.dskt-task'))
+})
+
+test('the scheduled tasks section keeps its own collapse control', async () => {
+  const { container } = await renderPanel()
+  const button = container.querySelector('.dskt-section-head .dskt-toggle')
+  assert.ok(button)
+  assert.equal(button.textContent, '收起详情')
+  await act(async () => click(button))
+  assert.equal(container.querySelector('.dskt-sched'), null)
+  assert.equal(button.textContent, '展开详情')
 })
 
 test('period filters use the prompt timestamp even for running tasks', async () => {

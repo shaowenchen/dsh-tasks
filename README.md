@@ -72,14 +72,13 @@ Toolbar:
 
 - status dot and status badge
 - working directory (folder icon)
-- the task's latest user prompt excerpt (up to two lines / 120 characters; full text in the tooltip and Show details)
+- the task's latest user prompt excerpt (up to two lines / 120 characters; full text in the tooltip)
 - token pills: total / input / output / **Cached** (cache read + cache write, cache-read breakdown in tooltip) / cache write when non-zero / call count
 - turns, steps, tool call count
 - model chips: `provider/model`, token usage and call count
 - error banner for failed tasks
-- updated / created timestamps and `Show details`
-- right-side chevron opens the task's session; there is no extra Open session button on the card
-- expanded details: this task's full user prompt and task id (`<sessionId>:<userMessageSeq>`)
+- updated / created timestamps
+- right-side chevron opens the task's session; cards have no expand control
 
 ### Scheduled tasks
 
@@ -89,7 +88,7 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
 
 - **Task**: one task per human `user/message` prompt. Every event after that prompt up to the next prompt (including automatic continuation turns) belongs to the task. The id is `<sessionId>:<userMessageSeq>`; for example user message seq `42` in session `session-abc` is `session-abc:42`.
 - **Subagent sessions**: prompt tasks from subagent/side sessions are independent tasks marked as subagent and linked with `parentSession`; they are not merged into the parent task's counters. For subagents, delegated `agent-message` prompts are treated as the prompt events.
-- **Title**: the session title when present, with `· #N` appended when the session has multiple prompt tasks; otherwise the prompt's first line. The payload also carries `promptFull` (the complete prompt text) for the card tooltip and expanded details; `prompt` remains a short summary.
+- **Title**: the session title when present, with `· #N` appended when the session has multiple prompt tasks; otherwise the prompt's first line. The payload also carries `promptFull` (the complete prompt text) for the card tooltip; `prompt` remains a short summary.
 - **Status**: derived from the task's own turns and the live state of the latest turn:
   - `running`: the session's agent is running, or the latest turn is open in a live session
   - `idle`: this task's last turn completed normally
