@@ -82,7 +82,6 @@ function payload() {
         usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 },
         models: [{ provider: 'kmd', model: 'deepseek-v4.1-flash', calls: 9, usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 } }],
         tags: ['视频'], note: '复查一下', prompt: '做个任务面板', lastAnswer: '完成',
-        todo: { total: 3, completed: 1, inProgress: 1, pending: 1, items: [{ content: '写代码', status: 'in_progress' }, { content: '测试', status: 'pending' }], updatedAt: now },
       },
       {
         id: 'sess-2', title: '上月的旧任务', cwd: '/home/u/old', createdAt: now - 40 * 86400000, updatedAt: now - 40 * 86400000,
@@ -190,7 +189,7 @@ test('client bundle registers sidebar entry and main panel with locale dictionar
   assert.equal(svg.props.width, 18)
 })
 
-test('panel shows current tasks with status, tokens and models', async () => {
+test('panel shows today’s tasks with status, tokens and models', async () => {
   const { container } = await renderPanel()
   const text = container.textContent
   assert.match(text, /任务/)
@@ -200,10 +199,14 @@ test('panel shows current tasks with status, tokens and models', async () => {
   assert.match(text, /5\.5K/)
   assert.doesNotMatch(text, /上月的旧任务/)
   assert.match(text, /每日巡检/)
+  assert.equal(container.querySelectorAll('.dskt-stats > .dskt-stat').length, 2)
+  assert.ok(container.querySelector('.dskt-overview > .dskt-modelpanel'))
 })
 
-test('period tabs switch between current, week, month and all', async () => {
-  const { container } = await renderPanel()
+test('period tabs switch between today, week, month and all', async () => {
+  const data = payload()
+  data.tasks[2].updatedAt = Date.now()
+  const { container } = await renderPanel({ data })
   const buttons = () => [...container.querySelectorAll('.dskt-tab')]
   assert.equal(buttons().length, 4)
   await act(async () => click(buttons()[2]))
@@ -266,7 +269,7 @@ test('expanded detail saves a note', async () => {
 
 test('error status renders and status select filters', async () => {
   const { container } = await renderPanel()
-  await act(async () => click(container.querySelectorAll('.dskt-tab')[2]))
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   assert.match(container.textContent, /ECONNRESET/)
   const select = container.querySelector('.dskt-select')
   await act(async () => {
@@ -305,10 +308,91 @@ test('clicking a status chip filters the task list and toggles back', async () =
   // click again resets to all statuses
   await act(async () => click(chips().find((el) => el.getAttribute('data-tone') === 'brand')))
   assert.equal(container.querySelectorAll('.dskt-task').length, 3)
+  await act(async () => setInputValue(container.querySelector('.dskt-search'), 'kmd'))
+  assert.equal(countOf('error'), 0)
+  await act(async () => click(errorChip))
+  assert.equal(container.querySelector('.dskt-select').value, 'error')
+  assert.equal(container.querySelectorAll('.dskt-task').length, 0)
+  assert.match(container.textContent, /当前筛选条件下没有任务/)
+})
+
+test('a poll across day boundaries keeps the card, drafts, focus and scroll anchor', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  const { container, state, posts } = await renderPanel()
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  const root = container.querySelector('.dskt-root')
+  await act(async () => click(root.querySelector('.dskt-statuschip[data-tone="brand"]')))
+  const card = root.querySelector('.dskt-task')
+  await act(async () => click(card.querySelector('.dskt-toggle')))
+  await act(async () => setTextareaValue(card.querySelector('textarea'), '未保存'))
+  await act(async () => click(card.querySelector('.dskt-tasktag-add')))
+  const input = card.querySelector('input')
+  await act(async () => setInputValue(input, '草稿'))
+  root.scrollTop = 240
+  const next = structuredClone(state.data)
+  next.tasks[0].updatedAt -= 86400000
+  next.tasks[0].note = '外部更新'
+  next.tasks[0].title = '跨天更新'
+  card.getBoundingClientRect = () => ({ top: card.textContent.includes('跨天更新') ? 100 : 60 })
+  state.data = next
+  await act(async () => poll())
+  assert.equal(root.querySelector('.dskt-task'), card)
+  assert.match(card.textContent, /跨天更新/)
+  assert.equal(card.querySelector('textarea').value, '未保存')
+  assert.equal(document.activeElement, input)
+  assert.equal(input.value, '草稿')
+  assert.equal(root.scrollTop, 280)
+  assert.deepEqual(posts, [])
+  state.data = structuredClone(next)
+  state.data.tasks[0].status = 'idle'
+  state.data.tasks[0].live = false
+  state.data.tasks[0].updatedAt = Date.now()
+  await act(async () => poll())
+  assert.equal(root.querySelector('.dskt-task'), null)
+  await act(async () => click(root.querySelector('.dskt-statuschip[data-tone="brand"]')))
+  assert.equal(root.querySelector('textarea').value, '未保存')
+  assert.equal(root.querySelector('.dskt-tag-input').value, '草稿')
+})
+
+test('polling pauses for hidden documents and offscreen panels and resumes once', async (t) => {
+  let notify, requests = 0
+  const timers = new Set()
+  t.mock.method(globalThis, 'setInterval', (fn, ms) => { if (ms === 5000) timers.add(fn); return fn })
+  t.mock.method(globalThis, 'clearInterval', (fn) => timers.delete(fn))
+  window.IntersectionObserver = class {
+    constructor(callback) { notify = (visible) => callback([{ isIntersecting: visible }]) }
+    observe() {}
+    disconnect() {}
+  }
+  t.after(() => { delete window.IntersectionObserver; delete document.hidden })
+  const { container } = await renderPanel({ fetchImpl: async () => {
+    requests++
+    return { ok: true, json: async () => ({ tasks: [] }) }
+  } })
+  assert.equal(requests, 0)
+  assert.ok(container.querySelector('.dskt-skeleton'))
+  await act(async () => notify(true))
+  assert.equal(requests, 1)
+  assert.equal(timers.size, 1)
+  const hide = (hidden) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  hide(true)
+  assert.equal(timers.size, 0)
+  notify(false)
+  hide(false)
+  assert.equal(requests, 1)
+  await act(async () => { notify(true); notify(true) })
+  assert.equal(requests, 2)
+  assert.equal(timers.size, 1)
+  assert.equal(container.querySelector('.dskt-skeleton'), null)
 })
 
 test('timeline quick nav lists days and hours and jumps', async () => {
-  const { container } = await renderPanel()
+  const data = payload()
+  data.tasks[0].updatedAt = Date.now()
+  const { container } = await renderPanel({ data })
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   const nav = container.querySelector('.dskt-quicknav')
   assert.ok(nav, 'quick nav rendered')

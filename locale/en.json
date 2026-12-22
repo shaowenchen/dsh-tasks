@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Tasks",
-    "description": "Session task panel: timeline and by-type views, current / week / month / all status history, tag filters, and token usage with model stats per task."
+    "description": "Browse sessions by day and hour. Search or filter by status and period (Today / This week / This month / All), review token and model usage, and edit tags and notes. Updates every 5 seconds while visible."
   }
 }

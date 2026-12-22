@@ -1,8 +1,6 @@
 # dsh-tasks-plugin
 
-DeepSeek Harness (dsh) plugin: treats every top-level session as a **task** and provides a sidebar **Tasks** panel with a day-grouped timeline, period and status filters, and per-task token and model statistics.
-
-Each top-level session is one task. The panel shows live status, token usage (including cached tokens), models used and scheduled tasks. It supports period filters (**Today / This week / This month / All**), status filters, search, and inline tag and note editing. Tags and notes are stored by session id and shared by the panel, the `task_manage` agent tool and the standalone CLI.
+Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of top-level sessions, grouped by day and hour. Each session is one task. Search, filter by period or status, and edit tags and notes inline. Tags and notes are shared by session ID with the `task_manage` tool and standalone CLI.
 
 ## Install
 
@@ -25,15 +23,17 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ### Overview row
 
-- **Tasks**: task count in the current filter scope, plus a clickable status chip for every status (Running / Completed / Error / Interrupted / Cancelled) that filters the list below while every chip keeps its own period count and stays clickable; click again to show all
+The overview follows the selected period and search. Choosing a status narrows the timeline without changing the overview.
+
+- **Tasks**: click a status chip to show that many matching tasks. Click it again to show all statuses. The status dropdown follows the same selection.
 - **Tokens**: total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
 ### Timeline
 
-The panel refreshes itself automatically every 5 seconds while visible (no manual Refresh button).
+The panel checks for updates every 5 seconds while visible and catches up when shown again. Background updates keep the last successful timeline on screen, including open details and in-progress edits.
 
-Tasks are grouped by day (Today / Yesterday / date), and inside each day by hour (`HH:00`) with per-hour task/token counts; each day shows its task and token total, and task cards sit on a vertical line whose nodes are colored by status. A sticky quick-jump rail on the right lists every day (with its task count and the hours of the active day) to jump straight to a day or hour, plus a back-to-top button. All task cards use one uniform style and full width regardless of status.
+Sticky day headings (Today / Yesterday / date) and hour labels (`HH:00`) show task and token totals. The quick-jump rail lists days, hours for the active day and a shortcut to the top. In narrow panels a compact day picker appears above the timeline.
 
 Toolbar:
 
@@ -83,7 +83,7 @@ action: list | tag | untag | note | refresh
 
 ## CLI (offline)
 
-The package ships `dsh-tasks`, which reads the same session logs and tag storage without needing the web server running:
+The package ships `dsh-tasks`, which reads the same session logs and tag storage without needing the web server running. The CLI retains the `current` period name and supports `--tag` independently of the panel:
 
 ```sh
 dsh-tasks list --period current|week|month|all [--tag t] [--status s] [--json]
