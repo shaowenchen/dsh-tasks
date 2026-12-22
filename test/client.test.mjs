@@ -310,7 +310,22 @@ test('clicking a status chip filters the task list and toggles back', async () =
   assert.equal(container.querySelectorAll('.dskt-task').length, 1)
   assert.match(container.querySelector('.dskt-task').textContent, /出错的任务/)
   assert.equal(container.querySelector('.dskt-statuschip[data-active="true"]').getAttribute('data-tone'), 'error')
+  // Clicking one status must not change other status counts; all chips stay clickable.
+  const countOf = (tone) => {
+    const el = chips().find((chip) => chip.getAttribute('data-tone') === tone)
+    return Number(el.querySelector('b').textContent)
+  }
+  assert.equal(countOf('error'), 1)
+  assert.equal(countOf('brand'), 1)
+  assert.equal(countOf('success'), 1)
+  // Clicking another status switches the filter directly.
+  const runningChip = chips().find((el) => el.getAttribute('data-tone') === 'brand')
+  assert.ok(runningChip && !runningChip.disabled)
+  await act(async () => click(runningChip))
+  assert.equal(container.querySelectorAll('.dskt-task').length, 1)
+  assert.match(container.querySelector('.dskt-task').textContent, /实现任务面板/)
+  assert.equal(countOf('brand'), 1)
   // click again resets to all statuses
-  await act(async () => click(chips().find((el) => el.getAttribute('data-tone') === 'error')))
+  await act(async () => click(chips().find((el) => el.getAttribute('data-tone') === 'brand')))
   assert.equal(container.querySelectorAll('.dskt-task').length, 3)
 })
