@@ -12,7 +12,7 @@ Two supported ways; no npm registry or npm account is needed.
 dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin
 ```
 
-This installs the `master` branch. Pin a tag or commit for a reproducible install (pushed `v*` tags trigger the Release workflow):
+This installs the default `master` branch. Pin a release tag or commit for a reproducible install:
 
 ```sh
 dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin#v0.1.0
@@ -31,9 +31,7 @@ dsh plugin --profile web add https://github.com/shaowenchen/dsh-tasks-plugin/rel
 
 `dsh plugin` installs the package into the profile's `node_modules` and adds
 `dsh-tasks-plugin` to the profile's `dsh.profile.bundles` automatically (the
-package declares `dsh.bundle.patch`). For local development, `npm pack` in the
-repository root produces the same tarball, or link the checkout with
-`dsh plugin --profile web add ./`. Restart `dsh web` afterwards.
+package declares `dsh.bundle.patch`). Restart `dsh web` afterwards.
 
 ### Upgrade
 
@@ -44,9 +42,9 @@ dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin
 dsh plugin --profile web add ./dsh-tasks-plugin-<new-version>.tgz
 ```
 
-`dsh plugin --profile web update dsh-tasks-plugin` refreshes a GitHub-installed
-package from its spec. A tag-pinned install (`#v0.1.0`) stays on that tag until
-you `add` a new one.
+For a GitHub install, `dsh plugin --profile web update dsh-tasks-plugin` refreshes
+the installed package from its spec. A tag-pinned install (`#v0.1.0`) stays on
+that tag until you run `add` with the new tag.
 
 ### Uninstall
 
@@ -60,17 +58,17 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ### Overview row
 
-The overview follows the selected period and search. Choosing a status narrows the timeline without changing the overview.
+The overview has three side-by-side panels and follows the selected period and search. Choosing a status narrows the timeline without changing the overview.
 
-- **Tasks**: click a status chip to show that many matching tasks. Click it again to show all statuses. The status dropdown follows the same selection.
-- **Tokens**: total, input, output, **Cached** (cache read + cache write) and cache share
+- **Tasks** (left): click a status chip to show that many matching tasks. Click it again to show all statuses. The status dropdown follows the same selection.
+- **Tokens** (middle): total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
 ### Timeline
 
 The panel checks for updates every 5 seconds while visible and catches up when shown again. Background updates keep the last successful timeline on screen, including open details and in-progress edits.
 
-Sticky day headings (Today / Yesterday / date) and hour labels (`HH:00`) show task and token totals. The quick-jump rail lists days, hours for the active day and a shortcut to the top. In narrow panels a compact day picker appears above the timeline.
+Sticky day headings (Today / Yesterday / date) and hour labels (`HH:00`) show task and token totals.
 
 Toolbar:
 

@@ -199,8 +199,12 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(text, /5\.5K/)
   assert.doesNotMatch(text, /上月的旧任务/)
   assert.match(text, /每日巡检/)
-  assert.equal(container.querySelectorAll('.dskt-stats > .dskt-stat').length, 2)
-  assert.ok(container.querySelector('.dskt-overview > .dskt-modelpanel'))
+  const overview = container.querySelector('.dskt-overview')
+  assert.equal(overview.children.length, 3)
+  assert.ok(overview.querySelector('.dskt-taskspanel'))
+  assert.ok(overview.querySelector('.dskt-tokenpanel'))
+  assert.ok(overview.querySelector('.dskt-modelpanel'))
+  assert.match(overview.querySelector('.dskt-tokenpanel').textContent, /Tokens/)
 })
 
 test('period tabs switch between today, week, month and all', async () => {
@@ -389,22 +393,11 @@ test('polling pauses for hidden documents and offscreen panels and resumes once'
   assert.equal(container.querySelector('.dskt-skeleton'), null)
 })
 
-test('timeline quick nav lists days and hours and jumps', async () => {
+test('timeline groups tasks by day and hour', async () => {
   const data = payload()
   data.tasks[0].updatedAt = Date.now()
   const { container } = await renderPanel({ data })
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
-  const nav = container.querySelector('.dskt-quicknav')
-  assert.ok(nav, 'quick nav rendered')
-  const items = [...nav.querySelectorAll('.dskt-quicknav-item')]
-  assert.ok(items.length >= 2, 'day entries listed')
-  assert.ok(items.some((el) => el.textContent.includes('今天')))
-  // hour sub-buttons exist under the active day
-  assert.ok(nav.querySelectorAll('.dskt-quicknav-hour').length >= 1 || container.querySelectorAll('.dskt-hourgroup').length >= 1)
-  // clicking a day item updates active state
-  const older = items.find((el) => el.getAttribute('data-day') && el.getAttribute('data-day') !== items[0].getAttribute('data-day'))
-  if (older) {
-    await act(async () => click(older))
-    assert.equal(older.getAttribute('data-active'), 'true')
-  }
+  assert.ok(container.querySelectorAll('.dskt-dayhead').length >= 2)
+  assert.ok(container.querySelectorAll('.dskt-hourgroup').length >= 1)
 })
