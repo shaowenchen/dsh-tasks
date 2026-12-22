@@ -56,13 +56,13 @@ The overview has three side-by-side panels and follows the selected period and s
 
 ### Timeline
 
-The panel checks for updates every second while a task is running and every 5 seconds when idle, and pauses while the page is hidden or the panel is offscreen. It catches up when shown again. Background updates keep the last successful timeline on screen, including open details and in-progress edits.
+The panel checks for updates every second while a task is running and every 10 seconds when idle, and pauses while the page is hidden or the panel is offscreen. It catches up when shown again. Background updates keep the last successful timeline on screen, including open details and in-progress edits.
 
 Sticky day headings (Today / Yesterday / date) and hour labels show task and token totals. In Today, hour labels use `HH:00`; in This week, This month and All they include the date, for example `12-22 14:00` (with the year when it differs from the current year). Hour labels sit inline to the right of the timeline marker, never over the vertical rail. The rail, hour markers, task dots and date dots share one centre line. The rail uses a softly descending gradient; the current hour has a filled brand-color marker with a halo, while earlier hours use outlined markers.
 
-Tasks are ordered by their prompt timestamp (`latestUserPromptAt`), newest first. Ties are ordered by task id (`<sessionId>:<userMessageSeq>`). Background activity, token changes and status changes do not reorder tasks; day and hour groups use the same prompt timestamp so the 1-second or 5-second refresh does not jump.
+Tasks are ordered by their prompt timestamp (`latestUserPromptAt`), newest first. Ties are ordered by task id (`<sessionId>:<userMessageSeq>`). Background activity, token changes and status changes do not reorder tasks; day and hour groups use the same prompt timestamp so the 1-second or 10-second refresh does not jump.
 
-When a successful poll changes a summary number, a short-lived `+`/`−` delta badge appears beside it (green for increases, red for decreases). The badge fades out after about 1.8 seconds; the first load, unchanged values and failed polls show no delta. Under `prefers-reduced-motion`, the badge remains brief but does not animate.
+When a successful poll changes the header's total task count or the Tokens summary total, a short-lived `+`/`−` delta badge appears beside that number (green for increases, red for decreases). The badge fades out after about 1.8 seconds; other statistics do not animate. Token figures use compact K/M/B units, with the exact comma-separated value in the hover title. The first load, unchanged values and failed polls show no delta. Under `prefers-reduced-motion`, the badge remains brief but does not animate.
 
 Toolbar:
 

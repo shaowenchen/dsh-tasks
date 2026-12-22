@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Tasks",
-    "description": "Browse prompt turns by day and hour. Search or filter by status and period (Today / This week / This month / All), review token and model usage. Updates every 1s while a task is running and every 5s when idle."
+    "description": "Browse prompt turns by day and hour. Search or filter by status and period (Today / This week / This month / All), review token and model usage. Updates every 1s while a task is running and every 10s when idle."
   }
 }

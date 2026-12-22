@@ -192,6 +192,7 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(text, /5\.5K/)
   assert.doesNotMatch(text, /上月的旧任务/)
   assert.match(text, /每日巡检/)
+  assert.match(text, /空闲 10 秒/)
   const overview = container.querySelector('.dskt-overview')
   const panels = [...overview.children]
   assert.equal(panels.length, 3)
@@ -206,14 +207,14 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(tokens, /缓存占比/)
 })
 
-test('stat deltas appear for changed poll snapshots and expire', async (t) => {
+test('total task and token deltas appear for changed poll snapshots and expire', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const data = payload()
   const { container, state } = await renderPanel({ data })
   assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
   const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
   const next = structuredClone(state.data)
-  next.generatedAt += 5000
+  next.generatedAt += 1000
   next.tasks[0].usage.input += 200
   next.tasks[0].usage.output += 300
   next.tasks[0].usage.cacheRead += 500
@@ -240,15 +241,17 @@ test('stat deltas appear for changed poll snapshots and expire', async (t) => {
   state.data = next
   await act(async () => poll())
   const deltas = (selector) => [...container.querySelectorAll(selector)].map((el) => el.textContent)
-  assert.deepEqual(deltas('.dskt-sub .dskt-delta'), ['+1 任务', '+1 任务'])
-  assert.deepEqual(deltas('.dskt-taskspanel .dskt-stat-value .dskt-delta'), ['+1 任务'])
-  const tokenDeltas = deltas('.dskt-tokenpanel .dskt-delta')
-  for (const expected of ['+1,000 tokens', '+200 tokens', '+300 tokens', '+500 tokens', '-4%']) {
-    assert.ok(tokenDeltas.includes(expected), `missing ${expected} in ${tokenDeltas.join(', ')}`)
-  }
-  assert.match(deltas('.dskt-modelpanel .dskt-delta').join(' '), /\+1 模型/)
-  assert.equal(container.querySelector('.dskt-tokenpanel .dskt-delta-up').textContent, '+1,000 tokens')
-  assert.equal(container.querySelector('.dskt-tokenpanel .dskt-delta-down').textContent, '-4%')
+  assert.deepEqual(deltas('.dskt-sub .dskt-delta'), ['+1 任务'])
+  assert.equal(deltas('.dskt-taskspanel .dskt-delta').length, 0)
+  assert.equal(deltas('.dskt-task .dskt-delta').length, 0)
+  assert.deepEqual(deltas('.dskt-tokenpanel .dskt-delta'), ['+1.0K tokens'])
+  assert.equal(deltas('.dskt-modelpanel .dskt-delta').length, 0)
+  const tokenDelta = container.querySelector('.dskt-tokenpanel .dskt-delta')
+  assert.equal(tokenDelta.getAttribute('title'), '+1,000 tokens')
+  const tokenValue = container.querySelector('.dskt-tokenpanel .dskt-stat-value')
+  assert.match(tokenValue.textContent, /6\.5K/)
+  assert.ok(tokenValue.querySelector('[title="6,500 tokens"]'))
+  assert.equal(container.querySelector('.dskt-tokenpanel .dskt-delta-down'), null)
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1900)) })
   assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
 })
@@ -271,6 +274,59 @@ test('stat deltas stay hidden for first load, unchanged polls, filter changes an
   fail = true
   await act(async () => poll())
   assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
+})
+
+test('token totals use compact K/M/B units with exact hover values', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  const data = payload()
+  const usage = {
+    input: 100000,
+    output: 634567,
+    cacheRead: 500000,
+    cacheWrite: 0,
+    total: 1234567,
+    calls: 9,
+  }
+  data.tasks[0].usage = { ...usage }
+  data.tasks[0].models[0].usage = { ...usage }
+  const { container, state } = await renderPanel({ data })
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
+  const totalValue = () => container.querySelector('.dskt-tokenpanel .dskt-stat-value')
+  assert.match(totalValue().textContent, /1\.2M/)
+  assert.ok(totalValue().querySelector('[title="1,234,567 tokens"]'))
+  const cardTotal = container.querySelector('.dskt-task .dskt-metric[data-kind="total"]')
+  assert.match(cardTotal.textContent, /1\.2M/)
+  assert.equal(cardTotal.getAttribute('title'), '1,234,567 tokens')
+  assert.equal(container.querySelector('.dskt-task .dskt-model').getAttribute('title'), 'self/deepseek-v4.1-flash · 1,234,567 tokens')
+  assert.equal(container.querySelector('.dskt-modelpanel .dskt-modelrow-val b').getAttribute('title'), '1,234,567 tokens')
+  assert.ok(container.querySelector('.dskt-tokenpanel .dskt-stat-foot [title="100,000 tokens"]'))
+  assert.ok(container.querySelector('.dskt-tokenpanel .dskt-stat-foot [title="634,567 tokens"]'))
+
+  const next = structuredClone(state.data)
+  next.generatedAt += 1000
+  next.tasks[0].usage.total += 12300
+  next.tasks[0].models[0].usage.total += 12300
+  state.data = next
+  await act(async () => poll())
+  let value = totalValue()
+  assert.match(value.textContent, /1\.2M/)
+  assert.ok(value.querySelector('[title="1,246,867 tokens"]'))
+  let delta = container.querySelector('.dskt-tokenpanel .dskt-delta')
+  assert.equal(delta.textContent, '+12.3K tokens')
+  assert.equal(delta.getAttribute('title'), '+12,300 tokens')
+
+  const smaller = structuredClone(state.data)
+  smaller.generatedAt += 1000
+  smaller.tasks[0].usage.total -= 1200000
+  smaller.tasks[0].models[0].usage.total -= 1200000
+  state.data = smaller
+  await act(async () => poll())
+  value = totalValue()
+  assert.match(value.textContent, /46\.9K/)
+  assert.ok(value.querySelector('[title="46,867 tokens"]'))
+  delta = container.querySelector('.dskt-tokenpanel .dskt-delta')
+  assert.equal(delta.textContent, '-1.2M tokens')
+  assert.equal(delta.getAttribute('title'), '-1,200,000 tokens')
 })
 
 test('legacy models are hidden from the overview, task cards and search', async () => {
@@ -444,7 +500,7 @@ test('live model speed uses receipt time when snapshot timestamps do not advance
   assert.equal(speed().getAttribute('data-live'), 'true')
 })
 
-test('polling switches between one second while running and five seconds when idle', async (t) => {
+test('polling switches between one second while running and ten seconds when idle', async (t) => {
   const intervals = []
   const timers = new Map()
   t.mock.method(globalThis, 'setInterval', (fn, ms) => {
@@ -455,7 +511,7 @@ test('polling switches between one second while running and five seconds when id
   t.mock.method(globalThis, 'clearInterval', (fn) => { timers.delete(fn) })
   const { state } = await renderPanel()
   assert.ok(intervals.includes(1000), intervals.join(', '))
-  assert.equal([...timers.values()].includes(5000), false)
+  assert.equal([...timers.values()].includes(10000), false)
   const poll = [...timers].find(([, ms]) => ms === 1000)?.[0]
   assert.ok(poll)
   const next = structuredClone(state.data)
@@ -463,9 +519,9 @@ test('polling switches between one second while running and five seconds when id
   next.tasks[0].live = false
   state.data = next
   await act(async () => poll())
-  assert.ok(intervals.includes(5000), intervals.join(', '))
+  assert.ok(intervals.includes(10000), intervals.join(', '))
   assert.equal([...timers.values()].includes(1000), false)
-  assert.equal([...timers.values()].includes(5000), true)
+  assert.equal([...timers.values()].includes(10000), true)
 })
 
 test('running-task fast polling pauses while the document is hidden', async (t) => {
@@ -793,7 +849,7 @@ test('tasks without a user prompt sort after prompted tasks', async () => {
 test('polling pauses for hidden documents and offscreen panels and resumes once', async (t) => {
   let notify, requests = 0
   const timers = new Set()
-  t.mock.method(globalThis, 'setInterval', (fn, ms) => { if (ms === 5000) timers.add(fn); return fn })
+  t.mock.method(globalThis, 'setInterval', (fn, ms) => { if (ms === 10000) timers.add(fn); return fn })
   t.mock.method(globalThis, 'clearInterval', (fn) => timers.delete(fn))
   window.IntersectionObserver = class {
     constructor(callback) { notify = (visible) => callback([{ isIntersecting: visible }]) }
