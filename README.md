@@ -31,7 +31,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ### Timeline
 
-Tasks are grouped by day (Today / Yesterday / date), and inside each day by hour (`HH:00`) with per-hour task/token counts; each day shows its task and token total, and task cards sit on a vertical line whose nodes are colored by status. All task cards use one uniform style and full width regardless of status.
+Tasks are grouped by day (Today / Yesterday / date), and inside each day by hour (`HH:00`) with per-hour task/token counts; each day shows its task and token total, and task cards sit on a vertical line whose nodes are colored by status. A sticky quick-jump rail on the right lists every day (with its task count and the hours of the active day) to jump straight to a day or hour, plus a back-to-top button. All task cards use one uniform style and full width regardless of status.
 
 Toolbar:
 

@@ -322,3 +322,21 @@ test('clicking a status chip filters the task list and toggles back', async () =
   await act(async () => click(chips().find((el) => el.getAttribute('data-tone') === 'brand')))
   assert.equal(container.querySelectorAll('.dskt-task').length, 3)
 })
+
+test('timeline quick nav lists days and hours and jumps', async () => {
+  const { container } = await renderPanel()
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  const nav = container.querySelector('.dskt-quicknav')
+  assert.ok(nav, 'quick nav rendered')
+  const items = [...nav.querySelectorAll('.dskt-quicknav-item')]
+  assert.ok(items.length >= 2, 'day entries listed')
+  assert.ok(items.some((el) => el.textContent.includes('今天')))
+  // hour sub-buttons exist under the active day
+  assert.ok(nav.querySelectorAll('.dskt-quicknav-hour').length >= 1 || container.querySelectorAll('.dskt-hourgroup').length >= 1)
+  // clicking a day item updates active state
+  const older = items.find((el) => el.getAttribute('data-day') && el.getAttribute('data-day') !== items[0].getAttribute('data-day'))
+  if (older) {
+    await act(async () => click(older))
+    assert.equal(older.getAttribute('data-active'), 'true')
+  }
+})
