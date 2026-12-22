@@ -1,6 +1,6 @@
 # dsh-tasks-plugin
 
-Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of top-level sessions, grouped by day and hour. Each session is one task. Search, filter by period or status, and edit notes inline.
+Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of top-level sessions, grouped by day and hour. Each session is one task. Search, filter by period or status, and inspect details.
 
 ## Install
 
@@ -63,7 +63,7 @@ Sticky day headings (Today / Yesterday / date) and hour labels show task and tok
 Toolbar:
 
 - period tabs: **Today** (running or active today) / **This week** (from Monday) / **This month** (from the 1st) / **All**
-- search: title, working directory, note, models
+- search: title, working directory, models
 - status filter: **Running** by default / All / Completed / Error / Interrupted / Cancelled
 
 ### Task card
@@ -75,7 +75,7 @@ Toolbar:
 - model chips: `provider/model`, token usage and call count
 - error banner for failed tasks
 - updated / created timestamps and `Show details`
-- expanded details: latest user prompt, note editor, full session id, Open session
+- expanded details: latest user prompt, full session id, Open session
 
 ### Scheduled tasks
 
@@ -91,11 +91,10 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
   - `interrupted`: open turn with no live agent
 - **Tokens**: summed from `assistant/message` provider `usage` records (input / output / cache read / cache write / total). The "Cached" figure is cache read + cache write.
 - **Models**: every active `provider/model` route used by a task, with its own tokens and call count. Each model row also shows output speed in `tok/s` when reliable timing exists. Speed is `sum(output tokens) / sum(generation seconds)`; generation time is the span between the first and last timestamped entries in the `assistant/message` stream (reasoning, text and tool-call generation, excluding tool execution). Calls without reliable stream timing are excluded from the speed ratio; a model with no timed output shows `—`. Legacy providers `kmd`, `ai-kas` and the retired `codeplan/deepseek/*` routes are hidden from model aggregation and cards. Historical session logs are not modified.
-- **Notes**: stored per session id and editable inline from the task details.
 
 ## Agent tool
 
-The host registers the model-facing `task_manage` tool:
+The host registers the model-facing `task_manage` tool. The note action remains available through the tool and HTTP API; the Tasks UI does not display or edit notes.
 
 ```
 action: list | note | refresh

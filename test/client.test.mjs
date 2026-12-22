@@ -157,12 +157,6 @@ function setInputValue(input, value) {
   input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
 }
 
-function setTextareaValue(el, value) {
-  const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set
-  setter.call(el, value)
-  el.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
-}
-
 test('client bundle registers sidebar entry and main panel with locale dictionaries', () => {
   const { plugin, registration } = setup({ fetchImpl: async () => ({ ok: true, json: async () => payload() }) })
   assert.equal(registration.id, 'dsh-tasks-plugin')
@@ -283,7 +277,7 @@ test('period tabs switch between today, week, month and all', async () => {
   assert.match(container.textContent, /出错的任务/)
 })
 
-test('the payload and UI expose notes without retired metadata', async () => {
+test('the UI hides note editing while the API payload retains notes', async () => {
   const { container, posts, state } = await renderPanel()
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   assert.equal(container.querySelector('.dskt-tags'), null)
@@ -295,7 +289,11 @@ test('the payload and UI expose notes without retired metadata', async () => {
   assert.equal('tags' in state.data.tasks[0], false)
   const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
   await act(async () => click(toggle))
-  assert.ok(container.querySelector('.dskt-note'))
+  assert.equal(container.querySelector('.dskt-note'), null)
+  assert.equal(container.querySelector('textarea'), null)
+  assert.equal(container.querySelector('[class*="note"]'), null)
+  assert.doesNotMatch(container.textContent, /📝|复查一下/)
+  assert.match(state.data.tasks[0].note, /复查一下/)
 })
 
 test('search filters by title and shows empty state', async () => {
@@ -310,16 +308,15 @@ test('search filters by title and shows empty state', async () => {
   assert.doesNotMatch(container.textContent, /出错的任务/)
 })
 
-test('expanded detail saves a note', async () => {
+test('expanded details omit legacy note content and keep the prompt', async () => {
   const { container, posts } = await renderPanel()
   const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
   await act(async () => click(toggle))
-  const textarea = container.querySelector('.dskt-note')
-  assert.ok(textarea)
-  await act(async () => setTextareaValue(textarea, '新的备注'))
-  await act(async () => click(container.querySelector('.dskt-btn-primary')))
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-  assert.ok(posts.some((p) => p.op === 'setNote' && p.id === 'sess-1' && p.note === '新的备注'), JSON.stringify(posts))
+  const detail = container.querySelector('.dskt-detail')
+  assert.match(detail.textContent, /最新 Prompt/)
+  assert.doesNotMatch(detail.textContent, /备注|Note/)
+  assert.equal(detail.querySelector('textarea, .dskt-note, .dskt-note-row, .dskt-btn-primary'), null)
+  assert.equal(posts.some((p) => p.op === 'setNote'), false)
 })
 
 test('expanded details show only the latest user prompt and a clear empty state', async () => {
@@ -436,16 +433,15 @@ test('a new panel opens on Running and gives a clear empty state', async () => {
   assert.equal(container.querySelectorAll('.dskt-task').length, 1)
 })
 
-test('a poll across day boundaries keeps the card, drafts, focus and scroll anchor', async (t) => {
+test('a poll across day boundaries keeps the card, expansion and scroll anchor', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const { container, state, posts } = await renderPanel()
   const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
   const root = container.querySelector('.dskt-root')
   const card = root.querySelector('.dskt-task')
   await act(async () => click(card.querySelector('.dskt-toggle')))
-  const textarea = card.querySelector('textarea')
-  textarea.focus()
-  await act(async () => setTextareaValue(textarea, '未保存'))
+  const toggle = card.querySelector('.dskt-toggle')
+  toggle.focus()
   root.scrollTop = 240
   const next = structuredClone(state.data)
   next.tasks[0].updatedAt -= 86400000
@@ -456,8 +452,8 @@ test('a poll across day boundaries keeps the card, drafts, focus and scroll anch
   await act(async () => poll())
   assert.equal(root.querySelector('.dskt-task'), card)
   assert.match(card.textContent, /跨天更新/)
-  assert.equal(card.querySelector('textarea').value, '未保存')
-  assert.equal(document.activeElement, card.querySelector('textarea'))
+  assert.ok(card.querySelector('.dskt-detail'))
+  assert.equal(document.activeElement, card.querySelector('.dskt-toggle'))
   assert.equal(root.scrollTop, 280)
   assert.deepEqual(posts, [])
   state.data = structuredClone(next)
@@ -467,7 +463,7 @@ test('a poll across day boundaries keeps the card, drafts, focus and scroll anch
   await act(async () => poll())
   assert.equal(root.querySelector('.dskt-task'), null)
   await act(async () => click(root.querySelector('.dskt-statuschip[data-tone="brand"]')))
-  assert.equal(root.querySelector('textarea').value, '未保存')
+  assert.ok(root.querySelector('.dskt-detail'))
 })
 
 test('polling pauses for hidden documents and offscreen panels and resumes once', async (t) => {
