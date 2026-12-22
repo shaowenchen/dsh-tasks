@@ -208,7 +208,7 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(tokens, /缓存占比/)
 })
 
-test('total task and token deltas appear for changed poll snapshots and expire', async (t) => {
+test('overview total task and token deltas appear for changed poll snapshots and expire', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const data = payload()
   const { container, state } = await renderPanel({ data })
@@ -242,11 +242,13 @@ test('total task and token deltas appear for changed poll snapshots and expire',
   state.data = next
   await act(async () => poll())
   const deltas = (selector) => [...container.querySelectorAll(selector)].map((el) => el.textContent)
-  assert.deepEqual(deltas('.dskt-sub .dskt-delta'), ['+1 任务'])
-  assert.equal(deltas('.dskt-taskspanel .dskt-delta').length, 0)
+  assert.equal(deltas('.dskt-sub .dskt-delta').length, 0)
+  assert.equal(deltas('.dskt-taskspanel .dskt-delta').length, 1)
+  assert.deepEqual(deltas('.dskt-taskspanel .dskt-stat-value .dskt-delta'), ['+1 任务'])
   assert.equal(deltas('.dskt-task .dskt-delta').length, 0)
   assert.deepEqual(deltas('.dskt-tokenpanel .dskt-delta'), ['+1.0K tokens'])
   assert.equal(deltas('.dskt-modelpanel .dskt-delta').length, 0)
+  assert.equal(container.querySelectorAll('.dskt-overview .dskt-delta').length, 2)
   const tokenDelta = container.querySelector('.dskt-tokenpanel .dskt-delta')
   assert.equal(tokenDelta.getAttribute('title'), '+1,000 tokens')
   const tokenValue = container.querySelector('.dskt-tokenpanel .dskt-stat-value')

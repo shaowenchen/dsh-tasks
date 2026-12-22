@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Tasks",
-    "description": "Browse prompt turns by day and hour. Search or filter by status and period (Today / This week / This month / All), review token and model usage. Updates every 1s while a task is running and every 10s when idle."
+    "description": "Browse prompt turns by day and hour; search or filter by status and period (Today / This week / This month / All) and review token and model usage. Live model token speed aggregates all currently running sessions by model (stopped or ended sessions excluded); other token figures are cumulative. A brief +/- delta appears only on the overview's total task count and total token count. Updates every 1s while a task is running and every 10s when idle."
   }
 }

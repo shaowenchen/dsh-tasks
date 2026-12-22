@@ -62,7 +62,7 @@ Sticky day headings (Today / Yesterday / date) and hour labels show task and tok
 
 Tasks are ordered by their prompt timestamp (`latestUserPromptAt`), newest first. Ties are ordered by task id (`<sessionId>:<userMessageSeq>`). Background activity, token changes and status changes do not reorder tasks; day and hour groups use the same prompt timestamp so the 1-second or 10-second refresh does not jump.
 
-When a successful poll changes the header's total task count or the Tokens summary total, a short-lived `+`/`−` delta badge appears beside that number (green for increases, red for decreases). The badge fades out after about 1.8 seconds; other statistics do not animate. Token figures use compact K/M/B units, with the exact comma-separated value in the hover title. The first load, unchanged values and failed polls show no delta. Under `prefers-reduced-motion`, the badge remains brief but does not animate.
+When a successful poll changes the overview statistics row's total task count or total token count, a short-lived `+`/`−` delta badge appears beside that number (green for increases, red for decreases). The badge fades out after about 1.8 seconds; no other statistics, including the header and task cards, animate. Token figures use compact K/M/B units, with the exact comma-separated value in the hover title. The first load, unchanged values and failed polls show no delta. Under `prefers-reduced-motion`, the badge remains brief but does not animate.
 
 Toolbar:
 
