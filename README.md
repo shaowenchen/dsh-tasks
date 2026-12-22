@@ -2,7 +2,7 @@
 
 DeepSeek Harness (dsh) plugin: treats every top-level session as a **task** and provides a sidebar **Tasks** panel with a day-grouped timeline, period and status filters, and per-task token and model statistics.
 
-Each top-level session is one task. The panel shows live status, token usage (including cached tokens), models used, todo progress and scheduled tasks. It supports period filters (**Today / This week / This month / All**), status filters, search, and inline tag and note editing. Tags and notes are stored by session id and shared by the panel, the `task_manage` agent tool and the standalone CLI.
+Each top-level session is one task. The panel shows live status, token usage (including cached tokens), models used and scheduled tasks. It supports period filters (**Today / This week / This month / All**), status filters, search, and inline tag and note editing. Tags and notes are stored by session id and shared by the panel, the `task_manage` agent tool and the standalone CLI.
 
 ## Install
 
@@ -25,7 +25,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ### Overview row
 
-- **Tasks**: task count in the current filter scope, plus a clickable status chip for every status (Running / Completed / Error / Interrupted / Cancelled) that filters the list below while every chip keeps its own period count and stays clickable; click again to show all; todo progress when available
+- **Tasks**: task count in the current filter scope, plus a clickable status chip for every status (Running / Completed / Error / Interrupted / Cancelled) that filters the list below while every chip keeps its own period count and stays clickable; click again to show all
 - **Tokens**: total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
@@ -48,7 +48,6 @@ Toolbar:
 - inline tag editing: `×` removes a tag; `+` opens the input (Enter to add, Esc to cancel)
 - model chips: `provider/model`, token usage and call count
 - error banner for failed tasks
-- todo progress bar and pending items (clickable to open the session)
 - updated / created timestamps and `Show details`
 - expanded details: first prompt, latest answer, note editor, full session id, Open session
 
@@ -66,7 +65,6 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
   - `interrupted`: open turn with no live agent
 - **Tokens**: summed from `assistant/message` provider `usage` records (input / output / cache read / cache write / total). The "Cached" figure is cache read + cache write.
 - **Models**: every `provider/model` route used by a task, with its own tokens and call count.
-- **Todos**: the latest `todo_write` list in the session log and its completion state.
 - **Tags**: case-insensitive deduplication, `#` prefix stripped, max 32 chars each, at most 16 tags per task.
 
 ## Agent tool

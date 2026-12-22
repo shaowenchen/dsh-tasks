@@ -190,7 +190,7 @@ test('client bundle registers sidebar entry and main panel with locale dictionar
   assert.equal(svg.props.width, 18)
 })
 
-test('panel shows current tasks with status, tokens, models and todo', async () => {
+test('panel shows current tasks with status, tokens and models', async () => {
   const { container } = await renderPanel()
   const text = container.textContent
   assert.match(text, /任务/)
@@ -198,7 +198,6 @@ test('panel shows current tasks with status, tokens, models and todo', async () 
   assert.match(text, /运行中/)
   assert.match(text, /kmd\/deepseek-v4\.1-flash/)
   assert.match(text, /5\.5K/)
-  assert.match(text, /写代码/)
   assert.doesNotMatch(text, /上月的旧任务/)
   assert.match(text, /每日巡检/)
 })
