@@ -68,7 +68,7 @@ The overview has three side-by-side panels and follows the selected period and s
 
 The panel checks for updates every 5 seconds while visible and catches up when shown again. Background updates keep the last successful timeline on screen, including open details and in-progress edits.
 
-Sticky day headings (Today / Yesterday / date) and hour labels (`HH:00`) show task and token totals.
+Sticky day headings (Today / Yesterday / date) and hour labels show task and token totals. In Today, hour labels use `HH:00`; in This week, This month and All they include the date, for example `12-22 14:00` (with the year when it differs from the current year).
 
 Toolbar:
 
