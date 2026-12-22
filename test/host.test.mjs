@@ -101,7 +101,7 @@ async function writeLog(root, id, events, extra) {
 const baseEvents = (now) => [
   { type: 'user/message', seq: 0, time: now, data: { content: [{ type: 'text', text: '做一个任务' }], source: { kind: 'user' } } },
   { type: 'turn/start', seq: 1, time: now + 1, data: { turn: 1 } },
-  { type: 'assistant/message', seq: 2, time: now + 2, data: { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '完成' }], source: { provider: 'kmd', model: 'deepseek-v4.1-flash' } }, usage: { inputTokens: 100, outputTokens: 20, totalTokens: 130, cacheReadTokens: 10 } } },
+  { type: 'assistant/message', seq: 2, time: now + 2, data: { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '完成' }], source: { provider: 'self', model: 'deepseek-v4.1-flash' } }, usage: { inputTokens: 100, outputTokens: 20, totalTokens: 130, cacheReadTokens: 10 } } },
   { type: 'step/end', seq: 3, time: now + 3, data: { turn: 1, step: 1 } },
   { type: 'turn/end', seq: 4, time: now + 4, data: { turn: 1, reason: { kind: 'completed' } } },
   { type: 'session/title', seq: 5, time: now + 5, data: { title: '任务一', messageSeqs: [0], source: { kind: 'fallback' } } },
@@ -195,4 +195,33 @@ test('periodStart returns monday and month boundaries', () => {
   assert.equal(new Date(periodStart('week', now)).getDay(), 1)
   assert.equal(new Date(periodStart('week', now)).getDate(), 21)
   assert.equal(new Date(periodStart('month', now)).getDate(), 1)
+})
+
+test('host snapshot and stats exclude retired providers and keep new ones', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-models-'))
+  const now = Date.now()
+  const events = (now) => [
+    { type: 'user/message', seq: 0, time: now, data: { content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } } },
+    { type: 'assistant/message', seq: 1, time: now + 1, data: { message: { content: [{ type: 'text', text: 'ok' }], source: { provider: 'kmd', model: 'deepseek-v4.1-flash' } }, usage: { totalTokens: 10 } } },
+    { type: 'assistant/message', seq: 2, time: now + 2, data: { message: { content: [{ type: 'text', text: 'ok' }], source: { provider: 'ai-kas', model: 'azure/gpt-6.1-terra' } }, usage: { totalTokens: 20 } } },
+    { type: 'assistant/message', seq: 3, time: now + 3, data: { message: { content: [{ type: 'text', text: 'ok' }], source: { provider: 'codeplan', model: 'deepseek/deepseek-v4.1-flash' } }, usage: { totalTokens: 30 } } },
+    { type: 'assistant/message', seq: 4, time: now + 4, data: { message: { content: [{ type: 'text', text: 'ok' }], source: { provider: 'self', model: 'deepseek-v4.1-flash' } }, usage: { totalTokens: 40 } } },
+    { type: 'assistant/message', seq: 5, time: now + 5, data: { message: { content: [{ type: 'text', text: 'ok' }], source: { provider: 'codeplan', model: 'azure/gpt-6.3-astra' } }, usage: { totalTokens: 50 } } },
+  ]
+  const p = await writeLog(root, 'session-a', events(now))
+  const snapshots = [{ header: { id: 'session-a', createdAt: now, cwd: '/repo' }, revision: 'r1', location: { kind: 'jsonl', path: p } }]
+  const persistence = { async list() { return snapshots } }
+  const { ctx, routes } = makeMockCtx({ persistence, storageFacility: makeStoreFacility() })
+  apply(ctx)
+  const res = await routes[0].fetch(new Request('http://local/api/dsh.tasks'))
+  const payload = await res.json()
+  const task = payload.tasks[0]
+  assert.deepEqual(task.models.map((m) => `${m.provider}/${m.model}`), [
+    'codeplan/azure/gpt-6.3-astra',
+    'self/deepseek-v4.1-flash',
+  ])
+  assert.equal(task.usage.total, 150)
+  assert.equal(payload.stats.byModel.length, 2)
+  assert.equal(payload.stats.byModel.reduce((sum, m) => sum + m.usage.total, 0), 90)
+  assert.ok(payload.stats.byModel.every((m) => !/kmd|ai-kas|codeplan\/deepseek/.test(`${m.provider}/${m.model}`)))
 })

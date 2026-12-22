@@ -91,7 +91,7 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
   - `cancelled`: last turn was aborted
   - `interrupted`: open turn with no live agent
 - **Tokens**: summed from `assistant/message` provider `usage` records (input / output / cache read / cache write / total). The "Cached" figure is cache read + cache write.
-- **Models**: every `provider/model` route used by a task, with its own tokens and call count.
+- **Models**: every active `provider/model` route used by a task, with its own tokens and call count. Legacy providers `kmd`, `ai-kas` and the retired `codeplan/deepseek/*` routes are hidden from model aggregation and cards. Historical session logs are not modified.
 - **Tags**: case-insensitive deduplication, `#` prefix stripped, max 32 chars each, at most 16 tags per task.
 
 ## Agent tool

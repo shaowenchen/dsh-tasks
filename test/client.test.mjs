@@ -80,14 +80,14 @@ function payload() {
         id: 'sess-1', title: '实现任务面板', cwd: '/home/u/code', createdAt: now - 3600000, updatedAt: now - 60000,
         status: 'running', live: true, error: null, turns: 2, turnsStarted: 2, steps: 9, toolCalls: 14, calls: 9,
         usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 },
-        models: [{ provider: 'kmd', model: 'deepseek-v4.1-flash', calls: 9, usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 } }],
+        models: [{ provider: 'self', model: 'deepseek-v4.1-flash', calls: 9, usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 } }],
         tags: ['视频'], note: '复查一下', prompt: '做个任务面板', lastAnswer: '完成',
       },
       {
         id: 'sess-2', title: '上月的旧任务', cwd: '/home/u/old', createdAt: now - 40 * 86400000, updatedAt: now - 40 * 86400000,
         status: 'idle', live: false, error: null, turns: 1, turnsStarted: 1, steps: 3, toolCalls: 2, calls: 3,
         usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, calls: 3 },
-        models: [{ provider: 'kso', model: 'azure/gpt-6.1-terra', calls: 3, usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, calls: 3 } }],
+        models: [{ provider: 'codeplan', model: 'azure/gpt-6.3-astra', calls: 3, usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, calls: 3 } }],
         tags: ['重要'], note: null, prompt: '旧任务', lastAnswer: '好', todo: null,
       },
       {
@@ -195,7 +195,7 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(text, /任务/)
   assert.match(text, /实现任务面板/)
   assert.match(text, /运行中/)
-  assert.match(text, /kmd\/deepseek-v4\.1-flash/)
+  assert.match(text, /self\/deepseek-v4\.1-flash/)
   assert.match(text, /5\.5K/)
   assert.doesNotMatch(text, /上月的旧任务/)
   assert.match(text, /每日巡检/)
@@ -211,6 +211,39 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(tokens, /输出/)
   assert.match(tokens, /Cached/)
   assert.match(tokens, /缓存占比/)
+})
+
+test('legacy models are hidden from the overview, task cards and search', async () => {
+  const model = (provider, name, total) => ({
+    provider, model: name, calls: 1,
+    usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, total, calls: 1 },
+  })
+  const data = payload()
+  data.tasks[0].models = [
+    model('kmd', 'deepseek-v4.1-flash', 10),
+    model('ai-kas', 'deepseek-v4.1-flash', 20),
+    model('codeplan', 'deepseek/deepseek-v4.1-flash', 30),
+    model('self', 'deepseek-v4.1-flash', 40),
+    model('codeplan', 'azure/gpt-6.3-astra', 50),
+  ]
+  const { container } = await renderPanel({ data })
+  const overview = container.querySelector('.dskt-overview').textContent
+  assert.match(overview, /self\/deepseek-v4\.1-flash/)
+  assert.match(overview, /codeplan\/azure\/gpt-6\.3-astra/)
+  assert.doesNotMatch(overview, /kmd\/|ai-kas\/|codeplan\/deepseek\//)
+  const card = container.querySelector('.dskt-task').textContent
+  assert.match(card, /self\/deepseek-v4\.1-flash/)
+  assert.doesNotMatch(card, /kmd\/|ai-kas\/|codeplan\/deepseek\//)
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  const search = container.querySelector('.dskt-search')
+  await act(async () => setInputValue(search, 'kmd'))
+  assert.match(container.textContent, /当前筛选条件下没有任务/)
+  await act(async () => setInputValue(search, 'self'))
+  assert.match(container.textContent, /实现任务面板/)
 })
 
 test('period tabs switch between today, week, month and all', async () => {
@@ -264,7 +297,7 @@ test('search filters by title and shows empty state', async () => {
   await act(async () => setInputValue(search, 'zzz-no-match'))
   assert.match(container.textContent, /当前筛选条件下没有任务/)
 
-  await act(async () => setInputValue(search, 'kmd'))
+  await act(async () => setInputValue(search, 'self'))
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   assert.match(container.textContent, /实现任务面板/)
   assert.doesNotMatch(container.textContent, /出错的任务/)
@@ -329,7 +362,7 @@ test('clicking a status chip filters the task list and toggles back', async () =
   // click again resets to all statuses
   await act(async () => click(chips().find((el) => el.getAttribute('data-tone') === 'brand')))
   assert.equal(container.querySelectorAll('.dskt-task').length, 3)
-  await act(async () => setInputValue(container.querySelector('.dskt-search'), 'kmd'))
+  await act(async () => setInputValue(container.querySelector('.dskt-search'), 'self'))
   assert.equal(countOf('error'), 0)
   await act(async () => click(errorChip))
   assert.equal(container.querySelector('.dskt-select').value, 'error')

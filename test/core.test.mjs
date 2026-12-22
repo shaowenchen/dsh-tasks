@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import {
-  buildTask, createSummary, foldEvent, foldEvents, isBlank, normalizeTag, normalizeTags,
+  buildTask, createSummary, foldEvent, foldEvents, isBlank, isLegacyModel, normalizeTag, normalizeTags,
   readSessionFile, scanSessionRoot, deriveStatus, STATUS,
 } from '../lib/core.js'
 
@@ -13,13 +13,13 @@ function sampleEvents() {
   return [
     { type: 'user/message', seq: 0, time: 1000, data: { content: [{ type: 'text', text: '实现一个功能' }], source: { kind: 'user' } } },
     { type: 'user/message', seq: 1, time: 1001, data: { content: [{ type: 'text', text: '<system-reminder>x</system-reminder>' }], source: { kind: 'agent-instructions' } } },
-    { type: 'request/header', seq: 2, time: 1002, data: { header: { config: { provider: 'kmd', model: 'deepseek-v4.1-flash' } } } },
+    { type: 'request/header', seq: 2, time: 1002, data: { header: { config: { provider: 'self', model: 'deepseek-v4.1-flash' } } } },
     { type: 'turn/start', seq: 3, time: 1003, data: { turn: 1 } },
     { type: 'step/start', seq: 4, time: 1004, data: { turn: 1, step: 1 } },
-    { type: 'assistant/message', seq: 5, time: 1005, data: { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '好的' }], source: { provider: 'kmd', model: 'deepseek-v4.1-flash' } }, usage: { inputTokens: 100, outputTokens: 20, totalTokens: 150, cacheReadTokens: 30 } } },
+    { type: 'assistant/message', seq: 5, time: 1005, data: { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '好的' }], source: { provider: 'self', model: 'deepseek-v4.1-flash' } }, usage: { inputTokens: 100, outputTokens: 20, totalTokens: 150, cacheReadTokens: 30 } } },
     { type: 'tool/call', seq: 6, time: 1006, data: { turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{}' } },
     { type: 'step/end', seq: 7, time: 1007, data: { turn: 1, step: 1 } },
-    { type: 'assistant/message', seq: 8, time: 1008, data: { turn: 1, step: 2, message: { role: 'assistant', content: [{ type: 'text', text: '完成' }], source: { provider: 'codeplan', model: 'deepseek/deepseek-v4.1-flash' } }, usage: { inputTokens: 200, outputTokens: 50, totalTokens: 260 } } },
+    { type: 'assistant/message', seq: 8, time: 1008, data: { turn: 1, step: 2, message: { role: 'assistant', content: [{ type: 'text', text: '完成' }], source: { provider: 'codeplan', model: 'azure/gpt-6.3-astra' } }, usage: { inputTokens: 200, outputTokens: 50, totalTokens: 260 } } },
     { type: 'todo/write', seq: 9, time: 1009, data: { todos: [{ content: 'a', status: 'completed' }, { content: 'b', status: 'in_progress' }, { content: 'c', status: 'pending' }] } },
     { type: 'step/end', seq: 10, time: 1010, data: { turn: 1, step: 2 } },
     { type: 'turn/end', seq: 11, time: 1011, data: { turn: 1, reason: { kind: 'completed' } } },
@@ -44,7 +44,7 @@ test('foldEvents aggregates usage, models, todos and status', () => {
   assert.equal(task.usage.total, 410)
   assert.equal(task.models.length, 2)
   assert.equal(task.models[0].provider, 'codeplan')
-  assert.equal(task.models[1].provider, 'kmd')
+  assert.equal(task.models[1].provider, 'self')
   assert.equal(task.todo.total, 3)
   assert.equal(task.todo.completed, 1)
   assert.equal(task.todo.inProgress, 1)
@@ -52,6 +52,39 @@ test('foldEvents aggregates usage, models, todos and status', () => {
   assert.deepEqual(task.tags, ['work'])
   assert.equal(task.prompt, '实现一个功能')
   assert.equal(task.lastAnswer, '完成')
+})
+
+test('legacy providers are excluded from model rows without changing current providers', () => {
+  const summary = createSummary({ id: 'legacy', createdAt: 1 })
+  const message = (seq, provider, model, total) => ({
+    type: 'assistant/message', seq, time: 1000 + seq,
+    data: {
+      message: { content: [{ type: 'text', text: 'ok' }], source: { provider, model } },
+      usage: { inputTokens: 10, outputTokens: 5, totalTokens: total },
+    },
+  })
+  foldEvents(summary, [
+    message(0, 'kmd', 'deepseek-v4.1-flash', 11),
+    message(1, 'ai-kas', 'azure/gpt-6.1-terra', 12),
+    message(2, 'codeplan', 'deepseek/deepseek-v4.1-flash', 13),
+    message(3, 'self', 'deepseek-v4.1-flash', 20),
+    message(4, 'codeplan', 'azure/gpt-6.3-astra', 30),
+    message(5, 'future-provider', 'custom-model', 40),
+  ])
+  const task = buildTask(summary)
+  assert.deepEqual(task.models.map((m) => `${m.provider}/${m.model}`), [
+    'future-provider/custom-model',
+    'codeplan/azure/gpt-6.3-astra',
+    'self/deepseek-v4.1-flash',
+  ])
+  assert.equal(task.models.reduce((sum, m) => sum + m.usage.total, 0), 90)
+  assert.equal(task.usage.total, 126, 'conversation token totals remain unchanged')
+  assert.equal(summary.models['kmd\u0000deepseek-v4.1-flash'].usage.total, 11,
+    'folding keeps the original data; only the projected model list is filtered')
+  assert.equal(isLegacyModel('kmd', 'x'), true)
+  assert.equal(isLegacyModel('ai-kas', 'x'), true)
+  assert.equal(isLegacyModel('codeplan', 'deepseek/x'), true)
+  assert.equal(isLegacyModel('codeplan', 'azure/gpt-6.3-astra'), false)
 })
 
 test('running and live flags plus error/cancelled/interrupted statuses', () => {
