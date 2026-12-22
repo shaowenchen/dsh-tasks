@@ -7,22 +7,13 @@ Each top-level session is one task. The panel shows live status, token usage (in
 ## Install
 
 ```sh
-# from a local checkout
-dsh plugin --profile web add file:/absolute/path/to/dsh-tasks-plugin
-
-# from a packed tarball (npm pack)
-dsh plugin --profile web add file:/absolute/path/to/dsh-tasks-plugin-0.1.0.tgz
-
-# straight from GitHub (before publishing to npm)
-dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin
-# or shorthand
 dsh plugin --profile web add shaowenchen/dsh-tasks-plugin
-
-# only after it is published to npm:
-dsh plugin --profile web add dsh-tasks-plugin
 ```
 
-`dsh plugin` installs the package into the profile's `node_modules` and adds `dsh-tasks-plugin` to the profile's `dsh.profile.bundles` automatically (the package declares `dsh.bundle.patch`). Restart `dsh web` afterwards. To remove:
+`dsh plugin` installs the package from GitHub into the profile's `node_modules`
+and adds `dsh-tasks-plugin` to the profile's `dsh.profile.bundles`
+automatically (the package declares `dsh.bundle.patch`). Restart `dsh web`
+afterwards. To remove:
 
 ```sh
 dsh plugin --profile web remove dsh-tasks-plugin
