@@ -246,6 +246,29 @@ test('legacy models are hidden from the overview, task cards and search', async 
   assert.match(container.textContent, /实现任务面板/)
 })
 
+test('model rows show output token speed or an em dash without timing', async () => {
+  const data = payload()
+  data.tasks[0].models = [
+    {
+      provider: 'self', model: 'deepseek-v4.1-flash', calls: 2,
+      usage: { input: 100, output: 200, cacheRead: 0, cacheWrite: 0, total: 300, calls: 2 },
+      generationMs: 2000, speedSamples: 2, speedOutputTokens: 200, tokensPerSecond: 100,
+    },
+    {
+      provider: 'codeplan', model: 'azure/gpt-6.3-astra', calls: 1,
+      usage: { input: 10, output: 50, cacheRead: 0, cacheWrite: 0, total: 60, calls: 1 },
+      generationMs: 0, speedSamples: 0, speedOutputTokens: 0, tokensPerSecond: null,
+    },
+  ]
+  const { container } = await renderPanel({ data })
+  const speeds = [...container.querySelectorAll('.dskt-modelrow-speed')].map((el) => el.textContent)
+  assert.ok(speeds.includes('100.0 tok/s'), speeds.join(', '))
+  assert.ok(speeds.includes('—'), speeds.join(', '))
+  const known = [...container.querySelectorAll('.dskt-modelrow-speed')].find((el) => el.textContent === '100.0 tok/s')
+  assert.match(known.getAttribute('title'), /2\.00/)
+  assert.match(known.getAttribute('title'), /assistant\/message/)
+})
+
 test('period tabs switch between today, week, month and all', async () => {
   const data = payload()
   data.tasks[2].updatedAt = Date.now()

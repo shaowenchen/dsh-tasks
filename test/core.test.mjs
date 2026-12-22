@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import {
   buildTask, createSummary, foldEvent, foldEvents, isBlank, isLegacyModel, normalizeTag, normalizeTags,
-  readSessionFile, scanSessionRoot, deriveStatus, STATUS,
+  readSessionFile, scanSessionRoot, streamTiming, tokensPerSecond, deriveStatus, STATUS,
 } from '../lib/core.js'
 
 function sampleEvents() {
@@ -85,6 +85,45 @@ test('legacy providers are excluded from model rows without changing current pro
   assert.equal(isLegacyModel('ai-kas', 'x'), true)
   assert.equal(isLegacyModel('codeplan', 'deepseek/x'), true)
   assert.equal(isLegacyModel('codeplan', 'azure/gpt-6.3-astra'), false)
+})
+
+test('model token speed uses the timed assistant stream and handles missing timing', () => {
+  const summary = createSummary({ id: 'speed', createdAt: 1 })
+  const message = (seq, model, output, stream) => ({
+    type: 'assistant/message', seq, time: 10000 + seq,
+    data: {
+      message: { content: [{ type: 'text', text: 'ok' }], source: { provider: 'self', model } },
+      usage: { inputTokens: 10, outputTokens: output, totalTokens: output + 10 },
+      ...(stream ? { stream } : {}),
+    },
+  })
+  foldEvents(summary, [
+    message(0, 'with-timing', 100, [
+      { type: 'chunk', time: 1000, chunk: { type: 'block-start' } },
+      { type: 'reasoning-chunks', time0: 1000, dt: [500, 500], texts: ['a', 'b', 'c'] },
+      { type: 'chunk', time: 2000, chunk: { type: 'block-end' } },
+    ]),
+    message(1, 'with-timing', 100, [
+      { type: 'text-chunks', time0: 3000, dt: [1000], texts: ['x', 'y'] },
+    ]),
+    message(2, 'without-timing', 200),
+  ])
+  const task = buildTask(summary)
+  const timed = task.models.find((m) => m.model === 'with-timing')
+  assert.equal(timed.generationMs, 2000)
+  assert.equal(timed.speedSamples, 2)
+  assert.equal(timed.speedOutputTokens, 200)
+  assert.equal(timed.tokensPerSecond, 100)
+  const untimed = task.models.find((m) => m.model === 'without-timing')
+  assert.equal(untimed.generationMs, 0)
+  assert.equal(untimed.speedSamples, 0)
+  assert.equal(untimed.tokensPerSecond, null)
+  assert.equal(streamTiming([{ type: 'text-chunks', time0: 20, dt: [5, 5], texts: ['a', 'b', 'c'] }]), 10)
+  assert.equal(streamTiming([]), null)
+  assert.equal(streamTiming([{ type: 'chunk', time: 10 }]), null)
+  assert.equal(tokensPerSecond(0, 1000), null)
+  assert.equal(tokensPerSecond(10, 0), null)
+  assert.equal(tokensPerSecond(NaN, 1000), null)
 })
 
 test('running and live flags plus error/cancelled/interrupted statuses', () => {

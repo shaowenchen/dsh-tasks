@@ -225,3 +225,41 @@ test('host snapshot and stats exclude retired providers and keep new ones', asyn
   assert.equal(payload.stats.byModel.reduce((sum, m) => sum + m.usage.total, 0), 90)
   assert.ok(payload.stats.byModel.every((m) => !/kmd|ai-kas|codeplan\/deepseek/.test(`${m.provider}/${m.model}`)))
 })
+
+test('host stats aggregate timed model speed and omit unknown timing', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-speed-'))
+  const now = Date.now()
+  const events = [
+    { type: 'user/message', seq: 0, time: now, data: { content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } } },
+    {
+      type: 'assistant/message', seq: 1, time: now + 2000,
+      data: {
+        message: { content: [{ type: 'text', text: 'a' }], source: { provider: 'self', model: 'deepseek-v4.1-flash' } },
+        usage: { inputTokens: 10, outputTokens: 100, totalTokens: 110 },
+        stream: [
+          { type: 'chunk', time: now + 1000, chunk: { type: 'block-start' } },
+          { type: 'text-chunks', time0: now + 1000, dt: [1000], texts: ['a', 'b'] },
+        ],
+      },
+    },
+    {
+      type: 'assistant/message', seq: 2, time: now + 3000,
+      data: {
+        message: { content: [{ type: 'text', text: 'b' }], source: { provider: 'codeplan', model: 'azure/gpt-6.3-astra' } },
+        usage: { inputTokens: 10, outputTokens: 50, totalTokens: 60 },
+      },
+    },
+  ]
+  const path = await writeLog(root, 'session-speed', events)
+  const snapshots = [{ header: { id: 'session-speed', createdAt: now, cwd: '/repo' }, revision: 'r1', location: { kind: 'jsonl', path } }]
+  const { ctx, routes } = makeMockCtx({ persistence: { async list() { return snapshots } }, storageFacility: makeStoreFacility() })
+  apply(ctx)
+  const payload = await (await routes[0].fetch(new Request('http://local/api/dsh.tasks'))).json()
+  const self = payload.stats.byModel.find((m) => m.provider === 'self')
+  const codeplan = payload.stats.byModel.find((m) => m.provider === 'codeplan')
+  assert.equal(self.tokensPerSecond, 100)
+  assert.equal(self.generationMs, 1000)
+  assert.equal(codeplan.tokensPerSecond, null)
+  assert.equal(payload.tasks[0].models.find((m) => m.provider === 'self').tokensPerSecond, 100)
+  assert.equal(payload.tasks[0].models.find((m) => m.provider === 'codeplan').tokensPerSecond, null)
+})
