@@ -25,7 +25,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ### Overview row
 
-- **Tasks**: task count in the current filter scope, plus a status breakdown chip for every status (Running / Completed / Error / Interrupted / Cancelled), and todo progress when available
+- **Tasks**: task count in the current filter scope, plus a clickable status chip for every status (Running / Completed / Error / Interrupted / Cancelled) that filters the list below; click again to show all; todo progress when available
 - **Tokens**: total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
