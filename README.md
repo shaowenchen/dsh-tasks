@@ -32,7 +32,9 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 ### Views
 
 - **Timeline**: groups tasks by day (Today / Yesterday / date), shows per-day task count and tokens, and connects task cards with a vertical timeline colored by status.
-- **By type**: status board grouping tasks under Running / Completed / Error / Interrupted / Cancelled, with per-type count, token total and task cards.
+- **By type**: full-width sections (one per status: Running / Completed / Error / Interrupted / Cancelled) with per-type count, token total and the same full-width task cards.
+
+All task cards use one uniform style and full width regardless of status.
 
 Both views share the toolbar:
 
