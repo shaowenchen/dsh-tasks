@@ -39,7 +39,7 @@ function setup({ fetchImpl }) {
   return { registration, plugin: exports }
 }
 
-function makeHost() {
+function makeHost({ workspace } = {}) {
   const locales = new Map()
   const registrations = []
   const disposers = []
@@ -49,7 +49,7 @@ function makeHost() {
       if (typeof dispose === 'function') disposers.push(dispose)
       return dispose
     },
-    get() { return undefined },
+    get(key) { return key === 'uiWorkspace' ? workspace : undefined },
     locale: {
       register(ns, dicts) { locales.set(ns, dicts); return () => {} },
       bind(ns) { return (key) => locales.get(ns)?.zh?.[key] ?? key },
@@ -114,7 +114,7 @@ test.afterEach(async () => {
   dom.window.document.body.innerHTML = ''
 })
 
-async function renderPanel({ data = payload(), fetchImpl } = {}) {
+async function renderPanel({ data = payload(), fetchImpl, workspace } = {}) {
   const posts = []
   const state = { data }
   const fetcher = fetchImpl ?? (async (url, init) => {
@@ -130,7 +130,7 @@ async function renderPanel({ data = payload(), fetchImpl } = {}) {
     return { ok: true, status: 200, json: async () => state.data }
   })
   const { plugin } = setup({ fetchImpl: fetcher })
-  const host = makeHost()
+  const host = makeHost({ workspace })
   hosts.push(host)
   plugin.apply(host.ctx)
   assert.ok(host.registrations.some((r) => r.slot === 'sidebar.panellist' && r.options.id === 'tasks'))
@@ -339,6 +339,54 @@ test('expanded details show an empty prompt message when none exists', async () 
   const detail = container.querySelector('.dskt-detail')
   assert.match(detail.textContent, /暂无用户 Prompt/)
   assert.equal(detail.querySelectorAll('.dskt-detail-text').length, 1)
+})
+
+test('task cards show a clipped prompt excerpt and keep full text in title and details', async () => {
+  const longPrompt = '第一行内容  \n' + '很长的提示词'.repeat(30)
+  const data = payload()
+  data.tasks[0].prompt = longPrompt
+  data.tasks[0].promptFull = longPrompt
+  data.tasks[2].prompt = '另一条任务自己的 prompt'
+  data.tasks[2].promptFull = '另一条任务自己的 prompt'
+  const { container } = await renderPanel({ data })
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  const cards = [...container.querySelectorAll('.dskt-task')]
+  const excerpt = cards[0].querySelector('.dskt-prompt')
+  assert.ok(excerpt, 'prompt excerpt rendered on the card')
+  assert.equal(excerpt.textContent.length, 121)
+  assert.match(excerpt.textContent, /^第一行内容 很长的提示词/)
+  assert.ok(excerpt.textContent.endsWith('…'))
+  assert.equal(excerpt.getAttribute('title'), longPrompt)
+  assert.match(cards[1].querySelector('.dskt-prompt').textContent, /另一条任务自己的 prompt/)
+  const toggle = [...cards[0].querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
+  await act(async () => click(toggle))
+  const detail = cards[0].querySelector('.dskt-detail')
+  assert.match(detail.textContent, /很长的提示词/)
+  assert.ok(detail.querySelector('.dskt-detail-text').textContent.includes('第一行内容'))
+  assert.equal(detail.querySelector('.dskt-detail-text').textContent, longPrompt)
+})
+
+test('task cards omit open-session actions while the right chevron still opens the session', async () => {
+  const opened = []
+  const workspace = { openSession(id) { opened.push(id) } }
+  const { container } = await renderPanel({ workspace })
+  const card = container.querySelector('.dskt-task')
+  assert.equal([...card.querySelectorAll('button')].filter((el) => el.textContent.includes('打开会话')).length, 0)
+  assert.equal([...card.querySelectorAll('.dskt-detail .dskt-btn')].length, 0)
+  const toggle = [...card.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
+  await act(async () => click(toggle))
+  assert.equal(card.querySelector('.dskt-detail .dskt-btn'), null)
+  assert.match(card.querySelector('.dskt-detail').textContent, /ID: sess-1:0/)
+  const icon = card.querySelector('.dskt-iconbtn')
+  assert.equal(icon.getAttribute('title'), '打开')
+  assert.equal(icon.getAttribute('aria-label'), '打开')
+  await act(async () => click(icon))
+  assert.deepEqual(opened, ['sess-1'])
 })
 
 test('error status renders and status select filters', async () => {
