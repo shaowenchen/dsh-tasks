@@ -48,7 +48,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ### Overview row
 
-The overview has three side-by-side panels and follows the selected period and search. The panel opens with **Running** selected; choosing another status narrows the timeline without changing the overview. Choosing All again shows every status.
+The overview has three side-by-side panels. Row membership and cumulative token/call totals follow the selected period and search; the Models speed column is live across all running sessions. The panel opens with **Running** selected; choosing another status narrows the timeline without changing the overview. Choosing All again shows every status.
 
 - **Tasks** (left): click a status chip to show that many matching tasks. Click it again to show all statuses. The status dropdown follows the same selection.
 - **Tokens** (middle): total, input, output, **Cached** (cache read + cache write) and cache share
@@ -77,7 +77,7 @@ Toolbar:
 - the task's latest user prompt excerpt (up to two lines / 120 characters; full text in the tooltip)
 - token pills: total / input / output / **Cached** (cache read + cache write, cache-read breakdown in tooltip) / cache write when non-zero / call count
 - turns, steps, tool call count
-- model chips: `provider/model`, token usage, call count and (when available) output speed, shown live while the task is running and as the average after it ends
+- model chips: `provider/model`, token usage, call count and (when available) output speed; live while running, with the historical average as the fallback before samples or after the task ends
 - error banner for failed tasks
 - updated / created timestamps
 - right-side chevron opens the task's session; cards have no expand control
@@ -99,7 +99,7 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
   - `interrupted`: this task has an open turn without a live agent, or a follow-up prompt superseded it
 - **Prompt time**: the `user/message` time. Lists, day/hour groups and period filters use this timestamp; the latest prompt task of a session buckets its current live/running state.
 - **Tokens**: summed from `assistant/message` provider `usage` records inside the task's prompt-to-prompt span (input / output / cache read / cache write / total). The "Cached" figure is cache read + cache write.
-- **Models**: every active `provider/model` route used within the task's prompt-to-prompt span, with its own tokens and call count. Each model row also shows output speed in `tok/s` when reliable timing exists. For running tasks, the UI shows a live rate over the latest 5-second poll window, preferring the delta of timed output tokens over generation time and falling back to usage output deltas over wall time when timing is unavailable. The last live rate is held while the task runs; once it ends, the row falls back to the historical average `sum(output tokens) / sum(generation seconds)`. Generation time is the span between the first and last timestamped entries in the `assistant/message` stream (reasoning, text and tool-call generation, excluding tool execution). Calls without reliable stream timing are excluded from the historical speed ratio; a model with no timed output shows `—`. Legacy providers `kmd`, `ai-kas` and the retired `codeplan/deepseek/*` routes are hidden from model aggregation and cards. Historical session logs are not modified.
+- **Models**: every active `provider/model` route used within the task's prompt-to-prompt span, with its own cumulative token totals and call counts for the selected period/search. The Models panel's speed column is different: it aggregates live rates by model across **all currently running sessions** (latest 5-second poll window), excluding stopped or ended sessions, and shows `—` when no running session has a live sample. Token and call totals remain cumulative. Task-card model chips use the task's live rate when available and otherwise fall back to the historical average `sum(output tokens) / sum(generation seconds)`. Generation time is the span between the first and last timestamped entries in the `assistant/message` stream (reasoning, text and tool-call generation, excluding tool execution). Legacy providers `kmd`, `ai-kas` and the retired `codeplan/deepseek/*` routes are hidden from model aggregation and cards. Historical session logs are not modified.
 
 ## Agent tool
 

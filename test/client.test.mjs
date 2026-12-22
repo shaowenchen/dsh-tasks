@@ -171,6 +171,7 @@ test('client bundle registers sidebar entry and main panel with locale dictionar
   assert.ok(dicts.zh['delta.tasks'] && dicts.en['delta.tasks'])
   assert.ok(dicts.zh['delta.tokens'] && dicts.en['delta.tokens'])
   assert.ok(dicts.zh['models.liveSpeedTitle'] && dicts.en['models.liveSpeedTitle'])
+  assert.ok(dicts.zh['models.liveSpeedUnknown'] && dicts.en['models.liveSpeedUnknown'])
   const sidebar = host.registrations.find((r) => r.slot === 'sidebar.panellist')
   assert.equal(sidebar.options.id, 'tasks')
   assert.equal(sidebar.options.label(), '任务')
@@ -362,8 +363,10 @@ test('legacy models are hidden from the overview, task cards and search', async 
   assert.match(container.textContent, /实现任务面板/)
 })
 
-test('model rows show output token speed or an em dash without timing', async () => {
+test('model panel speed ignores historical averages while task cards keep the end-state average', async () => {
   const data = payload()
+  data.tasks[0].status = 'idle'
+  data.tasks[0].live = false
   data.tasks[0].models = [
     {
       provider: 'self', model: 'deepseek-v4.1-flash', calls: 2,
@@ -378,14 +381,61 @@ test('model rows show output token speed or an em dash without timing', async ()
   ]
   const { container } = await renderPanel({ data })
   const speeds = [...container.querySelectorAll('.dskt-modelrow-speed')].map((el) => el.textContent)
-  assert.ok(speeds.includes('100.0 tok/s'), speeds.join(', '))
-  assert.ok(speeds.includes('—'), speeds.join(', '))
-  const known = [...container.querySelectorAll('.dskt-modelrow-speed')].find((el) => el.textContent === '100.0 tok/s')
-  assert.match(known.getAttribute('title'), /2\.00/)
-  assert.match(known.getAttribute('title'), /assistant\/message/)
+  assert.deepEqual(speeds, ['—', '—'])
+  const titles = [...container.querySelectorAll('.dskt-modelrow-speed')].map((el) => el.getAttribute('title'))
+  assert.ok(titles.every((title) => /暂无实时速度/.test(title)))
+  const selfRow = [...container.querySelectorAll('.dskt-modelrow')]
+    .find((row) => row.textContent.includes('self/deepseek-v4.1-flash'))
+  assert.equal(selfRow.querySelector('.dskt-modelrow-val b').getAttribute('title'), '300 tokens')
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  assert.equal(container.querySelector('.dskt-model-speed').textContent, '100.0 tok/s')
 })
 
-test('live model speed uses a sliding window and falls back to the average after the task ends', async (t) => {
+test('model panel live speed aggregates all running sessions, including ones outside the selected period', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  const data = payload()
+  data.tasks[0].models[0].generationMs = 2000
+  data.tasks[0].models[0].speedSamples = 2
+  data.tasks[0].models[0].speedOutputTokens = 200
+  data.tasks[0].models[0].tokensPerSecond = 100
+  const oldTask = data.tasks[1]
+  oldTask.status = 'running'
+  oldTask.live = true
+  oldTask.usage = { input: 100, output: 300, cacheRead: 0, cacheWrite: 0, total: 400, calls: 3 }
+  oldTask.models = [{
+    provider: 'self', model: 'deepseek-v4.1-flash', calls: 3,
+    usage: { input: 100, output: 300, cacheRead: 0, cacheWrite: 0, total: 400, calls: 3 },
+    generationMs: 1000, speedSamples: 1, speedOutputTokens: 100, tokensPerSecond: 100,
+  }]
+  const { container, state } = await renderPanel({ data })
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
+  const speed = () => container.querySelector('.dskt-modelrow-speed')
+  assert.equal(container.querySelectorAll('.dskt-task').length, 1)
+  assert.equal(speed().textContent, '—')
+  const next = structuredClone(state.data)
+  next.generatedAt += 1000
+  for (const [index, tokens] of [[0, 200], [1, 400]]) {
+    const task = next.tasks[index]
+    const model = task.models[0]
+    for (const target of [task.usage, model.usage]) {
+      target.output += tokens
+      target.total += tokens
+    }
+    model.speedOutputTokens += tokens
+    model.generationMs += 1000
+  }
+  state.data = next
+  await act(async () => poll())
+  assert.equal(speed().textContent, '300.0 tok/s')
+  assert.equal(speed().getAttribute('data-live'), 'true')
+  assert.match(speed().getAttribute('title'), /当前全部运行中会话/)
+})
+
+test('live model speed uses a sliding window; ended tasks leave the model panel but task cards keep the average', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const data = payload()
   const model = data.tasks[0].models[0]
@@ -397,8 +447,9 @@ test('live model speed uses a sliding window and falls back to the average after
   const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
   const speed = () => container.querySelector('.dskt-modelrow-speed')
   const cardSpeed = () => container.querySelector('.dskt-model-speed')
-  assert.equal(speed().textContent, '100.0 tok/s')
+  assert.equal(speed().textContent, '—')
   assert.equal(cardSpeed().textContent, '100.0 tok/s')
+  assert.match(speed().getAttribute('title'), /暂无实时速度/)
   assert.equal(speed().getAttribute('data-live'), null)
   const base = state.data.generatedAt
   let current = structuredClone(state.data)
@@ -430,9 +481,9 @@ test('live model speed uses a sliding window and falls back to the average after
   ended.tasks[0].live = false
   state.data = ended
   await act(async () => poll())
-  assert.equal(speed().textContent, '160.0 tok/s')
+  assert.equal(speed().textContent, '—')
   assert.equal(speed().getAttribute('data-live'), null)
-  assert.match(speed().getAttribute('title'), /5\.00/)
+  assert.match(speed().getAttribute('title'), /暂无实时速度/)
   await act(async () => {
     const select = container.querySelector('.dskt-select')
     select.value = 'all'
