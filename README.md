@@ -4,53 +4,43 @@ Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of top-lev
 
 ## Install
 
-Two supported ways; no npm registry or npm account is needed.
-
-### Option A — install straight from GitHub
+Install the latest version straight from GitHub (the default `master` branch); no npm registry or npm account is needed:
 
 ```sh
 dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin
-```
-
-This installs the default `master` branch. Pin a release tag or commit for a reproducible install:
-
-```sh
-dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin#v0.1.0
-dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin#85b3205
-```
-
-### Option B — install a GitHub Release tarball
-
-Every `v*` tag runs `.github/workflows/release.yml`, which packs the repository root with `npm pack` and attaches `dsh-tasks-plugin-<version>.tgz` to the [Releases](https://github.com/shaowenchen/dsh-tasks-plugin/releases). Download the tarball, or pass its URL, and install it:
-
-```sh
-dsh plugin --profile web add ./dsh-tasks-plugin-0.1.0.tgz
-# or directly from the release:
-dsh plugin --profile web add https://github.com/shaowenchen/dsh-tasks-plugin/releases/download/v0.1.0/dsh-tasks-plugin-0.1.0.tgz
 ```
 
 `dsh plugin` installs the package into the profile's `node_modules` and adds
 `dsh-tasks-plugin` to the profile's `dsh.profile.bundles` automatically (the
-package declares `dsh.bundle.patch`). Restart `dsh web` afterwards.
+package declares `dsh.bundle.patch`). No extra configuration is needed; restart
+`dsh web` afterwards.
+
+To pin a specific commit, append `#<commit>`:
+
+```sh
+dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin#85b3205
+```
+
+No release has been published yet; if one is created later, a packed tarball can also be installed with `dsh plugin --profile web add <tarball path or URL>`.
 
 ### Upgrade
 
-Re-run the `add` command with the new tag or release tarball:
-
 ```sh
+dsh plugin --profile web update dsh-tasks-plugin
+# or re-run the install command:
 dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin
-dsh plugin --profile web add ./dsh-tasks-plugin-<new-version>.tgz
 ```
 
-For a GitHub install, `dsh plugin --profile web update dsh-tasks-plugin` refreshes
-the installed package from its spec. A tag-pinned install (`#v0.1.0`) stays on
-that tag until you run `add` with the new tag.
+`dsh plugin --profile web update dsh-tasks-plugin` refreshes the GitHub-installed
+package from its spec. A commit-pinned install (`#<commit>`) stays on that commit
+until you run `add` again.
 
 ### Uninstall
 
 ```sh
 dsh plugin --profile web remove dsh-tasks-plugin
 ```
+
 
 Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zlib` Zstandard decoder).
 

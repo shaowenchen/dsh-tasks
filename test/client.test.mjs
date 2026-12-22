@@ -219,6 +219,11 @@ test('period tabs switch between today, week, month and all', async () => {
   const { container } = await renderPanel({ data })
   const buttons = () => [...container.querySelectorAll('.dskt-tab')]
   assert.equal(buttons().length, 4)
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
   await act(async () => click(buttons()[2]))
   assert.match(container.textContent, /出错的任务/)
   assert.doesNotMatch(container.textContent, /上月的旧任务/)
@@ -280,6 +285,12 @@ test('expanded detail saves a note', async () => {
 test('error status renders and status select filters', async () => {
   const { container } = await renderPanel()
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  assert.equal(container.querySelector('.dskt-select').value, 'running')
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
   assert.match(container.textContent, /ECONNRESET/)
   const select = container.querySelector('.dskt-select')
   await act(async () => {
@@ -326,12 +337,48 @@ test('clicking a status chip filters the task list and toggles back', async () =
   assert.match(container.textContent, /当前筛选条件下没有任务/)
 })
 
+test('status filter defaults to Running and manual choices survive a poll', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  const { container, state } = await renderPanel()
+  const select = container.querySelector('.dskt-select')
+  assert.equal(select.value, 'running')
+  assert.equal(container.querySelectorAll('.dskt-task').length, 1)
+  assert.match(container.querySelector('.dskt-task').textContent, /实现任务面板/)
+  await act(async () => {
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  assert.equal(container.querySelectorAll('.dskt-task').length, 1)
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  assert.equal(container.querySelectorAll('.dskt-task').length, 3)
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  state.data = structuredClone(state.data)
+  await act(async () => poll())
+  assert.equal(container.querySelector('.dskt-select').value, 'all')
+  assert.equal(container.querySelectorAll('.dskt-task').length, 3)
+})
+
+test('a new panel opens on Running and gives a clear empty state', async () => {
+  const data = payload()
+  data.tasks[0].status = 'idle'
+  data.tasks[0].live = false
+  const { container } = await renderPanel({ data })
+  assert.equal(container.querySelector('.dskt-select').value, 'running')
+  assert.equal(container.querySelectorAll('.dskt-task').length, 0)
+  assert.match(container.textContent, /当前范围内没有运行中的任务/)
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  assert.equal(container.querySelectorAll('.dskt-task').length, 1)
+})
+
 test('a poll across day boundaries keeps the card, drafts, focus and scroll anchor', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const { container, state, posts } = await renderPanel()
   const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
   const root = container.querySelector('.dskt-root')
-  await act(async () => click(root.querySelector('.dskt-statuschip[data-tone="brand"]')))
   const card = root.querySelector('.dskt-task')
   await act(async () => click(card.querySelector('.dskt-toggle')))
   await act(async () => setTextareaValue(card.querySelector('textarea'), '未保存'))
@@ -403,6 +450,11 @@ test('timeline groups tasks by day and hour', async () => {
   const data = payload()
   data.tasks[0].updatedAt = Date.now()
   const { container } = await renderPanel({ data })
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   assert.ok(container.querySelectorAll('.dskt-dayhead').length >= 2)
   assert.ok(container.querySelectorAll('.dskt-hourgroup').length >= 1)
