@@ -48,7 +48,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ### Overview row
 
-The overview has three side-by-side panels and follows the selected period and search. Choosing a status narrows the timeline without changing the overview.
+The overview has three side-by-side panels and follows the selected period and search. The panel opens with **Running** selected; choosing another status narrows the timeline without changing the overview. Choosing All again shows every status.
 
 - **Tasks** (left): click a status chip to show that many matching tasks. Click it again to show all statuses. The status dropdown follows the same selection.
 - **Tokens** (middle): total, input, output, **Cached** (cache read + cache write) and cache share
@@ -64,7 +64,7 @@ Toolbar:
 
 - period tabs: **Today** (running or active today) / **This week** (from Monday) / **This month** (from the 1st) / **All**
 - search: title, working directory, tags, note, models
-- status filter: All / Running / Completed / Error / Interrupted / Cancelled
+- status filter: **Running** by default / All / Completed / Error / Interrupted / Cancelled
 
 ### Task card
 
