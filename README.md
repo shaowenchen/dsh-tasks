@@ -1,8 +1,8 @@
 # dsh-tasks-plugin
 
-DeepSeek Harness (dsh) plugin: treats every top-level session as a **task** and provides a sidebar **Tasks** panel with timeline and by-type views, period and tag filters, and per-task token and model statistics.
+DeepSeek Harness (dsh) plugin: treats every top-level session as a **task** and provides a sidebar **Tasks** panel with timeline and by-type views, period and status filters, and per-task token and model statistics.
 
-Each top-level session is one task. The panel shows live status, token usage (including cached tokens), models used, todo progress and scheduled tasks. It supports period filters (**Current / This week / This month / All**), tag filters, search, and inline tag and note editing. Tags and notes are stored by session id and shared by the panel, the `task_manage` agent tool and the standalone CLI.
+Each top-level session is one task. The panel shows live status, token usage (including cached tokens), models used, todo progress and scheduled tasks. It supports period filters (**Current / This week / This month / All**), status filters, search, and inline tag and note editing. Tags and notes are stored by session id and shared by the panel, the `task_manage` agent tool and the standalone CLI.
 
 ## Install
 
@@ -32,7 +32,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 ### Views
 
 - **Timeline**: groups tasks by day (Today / Yesterday / date), shows per-day task count and tokens, and connects task cards with a vertical timeline colored by status.
-- **By type**: full-width sections (one per status: Running / Completed / Error / Interrupted / Cancelled) with per-type count, token total and the same full-width task cards.
+- **By type**: full-width sections (one per status: Running / Completed / Error / Interrupted / Cancelled) with per-type count, token total and the same full-width task cards. When a status filter is active (status chip or the status dropdown), only that status section is shown.
 
 All task cards use one uniform style and full width regardless of status.
 
@@ -41,8 +41,7 @@ Both views share the toolbar:
 - view switch (Timeline / By type)
 - period tabs: **Current** (running or active today) / **This week** (from Monday) / **This month** (from the 1st) / **All**
 - search: title, working directory, tags, note, models
-- status filter: All / Running / Completed / Error / Cancelled / Interrupted
-- tag filter bar: All tags, each tag with count, Untagged
+- status filter: All / Running / Completed / Error / Interrupted / Cancelled
 
 ### Task card
 
@@ -50,7 +49,7 @@ Both views share the toolbar:
 - working directory (folder icon)
 - token pills: total / input / output / **Cached** (cache read + cache write, cache-read breakdown in tooltip) / cache write when non-zero / call count
 - turns, steps, tool call count
-- inline tag editing: click a tag to filter; `×` removes; `+` opens the input (Enter to add, Esc to cancel)
+- inline tag editing: `×` removes a tag; `+` opens the input (Enter to add, Esc to cancel)
 - model chips: `provider/model`, token usage and call count
 - error banner for failed tasks
 - todo progress bar and pending items (clickable to open the session)

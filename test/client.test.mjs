@@ -215,16 +215,9 @@ test('period tabs switch between current, week, month and all', async () => {
   assert.match(container.textContent, /出错的任务/)
 })
 
-test('tag chips filter tasks and adding/removing a tag posts setTags', async () => {
+test('tag editing adds a tag and posts setTags', async () => {
   const { container, posts } = await renderPanel()
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
-  const chips = () => [...container.querySelectorAll('.dskt-chip')]
-  const videoChip = chips().find((el) => el.textContent.includes('#视频'))
-  assert.ok(videoChip)
-  await act(async () => click(videoChip))
-  assert.equal(container.querySelectorAll('.dskt-task').length, 1)
-  assert.match(container.querySelector('.dskt-task').textContent, /实现任务面板/)
-
   await act(async () => click(container.querySelector('.dskt-tasktag-add')))
   const input = container.querySelector('.dskt-tag-input')
   assert.ok(input, 'tag input opens after clicking +')
@@ -328,4 +321,18 @@ test('clicking a status chip filters the task list and toggles back', async () =
   // click again resets to all statuses
   await act(async () => click(chips().find((el) => el.getAttribute('data-tone') === 'brand')))
   assert.equal(container.querySelectorAll('.dskt-task').length, 3)
+})
+
+test('by-type view groups tasks by status and respects the status filter', async () => {
+  const { container } = await renderPanel()
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  const typeTab = [...container.querySelectorAll('.dskt-viewtab')].pop()
+  await act(async () => click(typeTab))
+  const groups = [...container.querySelectorAll('.dskt-typegroup')]
+  assert.ok(groups.length >= 1)
+  assert.equal(container.querySelectorAll('.dskt-tagfilter').length, 0)
+  // Click the Error status chip: the board shows only the Error group
+  await act(async () => click([...container.querySelectorAll('.dskt-statuschip')].find((el) => el.getAttribute('data-tone') === 'error')))
+  assert.equal(container.querySelectorAll('.dskt-typegroup').length, 1)
+  assert.equal(container.querySelector('.dskt-typegroup').getAttribute('data-type'), 'error')
 })
