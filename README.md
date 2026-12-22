@@ -21,7 +21,7 @@ To pin a specific commit, append `#<commit>`:
 dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin#85b3205
 ```
 
-No release has been published yet; if one is created later, a packed tarball can also be installed with `dsh plugin --profile web add <tarball path or URL>`.
+A future release may optionally be installed from a tarball path or URL with `dsh plugin --profile web add <tarball path or URL>`.
 
 ### Upgrade
 
