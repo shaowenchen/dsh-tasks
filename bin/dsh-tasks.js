@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
-  buildTask, compareTasksByLatestPrompt, scanSessionRoot,
+  buildPromptTasks, compareTasksByLatestPrompt, scanSessionRoot,
 } from '../lib/core.js'
 
 function dshHome() {
@@ -71,9 +71,8 @@ function startOfMonth(now) {
 
 function matchesPeriod(task, period, now = new Date()) {
   if (period === 'all' || !period) return true
-  const ts = task.updatedAt ?? task.createdAt ?? 0
-  if (period === 'current') return task.status === 'running' || ts >= startOfDay(now)
-  if (period === 'day' || period === 'today') return ts >= startOfDay(now)
+  const ts = task.latestUserPromptAt ?? task.createdAt ?? 0
+  if (period === 'current' || period === 'day' || period === 'today') return ts >= startOfDay(now)
   if (period === 'week') return ts >= startOfWeek(now)
   if (period === 'month') return ts >= startOfMonth(now)
   return true
@@ -99,12 +98,10 @@ async function loadTasks() {
   const store = loadStore()
   const metas = store.tables.metas
   const tasks = summaries
-    .filter((summary) => !(summary.delegationDepth > 0) && summary.origin !== 'subagent' && summary.origin !== 'side')
-    .map((summary) => {
+    .flatMap((summary) => {
       const meta = metas[summary.id] ?? {}
-      const task = buildTask(summary)
-      task.note = meta.note ?? null
-      return task
+      return buildPromptTasks(summary)
+        .map((task) => ({ ...task, note: meta.note ?? null }))
     })
     .filter((task) => task.status !== 'blank')
   tasks.sort(compareTasksByLatestPrompt)
@@ -163,7 +160,7 @@ function printTasks(tasks, options) {
     const models = task.models.map((m) => `${m.provider}/${m.model}`).join(',')
     process.stdout.write(
       `${task.id}\t${task.status.padEnd(11)}\t${formatTokens(task.usage.total).padStart(7)} tok\t`
-      + `${String(task.calls).padStart(4)} calls\t${formatTime(task.updatedAt)}\t${title}\n`,
+      + `${String(task.calls).padStart(4)} calls\t${formatTime(task.latestUserPromptAt ?? task.updatedAt)}\t${title}\n`,
     )
     process.stdout.write(
       `\t${' '.repeat(11)}\t${' '.repeat(7)}     \t`
@@ -221,7 +218,7 @@ async function main() {
         entry.total += model.usage.total ?? 0
         stats.models[key] = entry
       }
-      const ts = task.updatedAt ?? task.createdAt
+      const ts = task.latestUserPromptAt ?? task.updatedAt ?? task.createdAt
       if (typeof ts === 'number') {
         const day = new Date(ts).toISOString().slice(0, 10)
         const entry = stats.byDay[day] ?? { sessions: 0, total: 0 }

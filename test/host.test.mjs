@@ -133,23 +133,25 @@ test('host plugin serves GET snapshot, notes and tool through /api/dsh.tasks', a
   assert.deepEqual(route.methods, ['GET', 'POST'])
   assert.ok(tools.has('task_manage'))
 
-  // GET snapshot: only top-level sessions; status running for session-a (live agent), both have tokens
+  // GET snapshot: one task per user prompt; subagent sessions become their own tasks.
   const res = await route.fetch(new Request('http://local/api/dsh.tasks'))
   assert.equal(res.status, 200)
   const payload = await res.json()
   assert.equal(payload.ok, true)
-  assert.equal(payload.tasks.length, 2)
+  assert.equal(payload.tasks.length, 3)
   assert.equal('tags' in payload, false)
   assert.equal('tags' in payload.tasks[0], false)
-  const a = payload.tasks.find((t) => t.id === 'session-a')
-  const b = payload.tasks.find((t) => t.id === 'session-b')
+  const a = payload.tasks.find((t) => t.id === 'session-a:0')
+  const b = payload.tasks.find((t) => t.id === 'session-b:0')
+  const child = payload.tasks.find((t) => t.id === 'session-child:0')
   assert.equal(a.status, 'running')
   assert.equal(b.status, 'idle')
   assert.equal(a.usage.total, 130)
   assert.equal(a.models[0].model, 'deepseek-v4.1-flash')
+  assert.equal(child.isSubagent, true)
   assert.equal(payload.scheduled.length, 1)
   assert.equal(payload.scheduled[0].title, '每日巡检')
-  assert.equal(payload.stats.total, 2)
+  assert.equal(payload.stats.total, 3)
 
   // Removed operations are rejected.
   const removedOpRes = await route.fetch(new Request('http://local/api/dsh.tasks', {
@@ -161,10 +163,10 @@ test('host plugin serves GET snapshot, notes and tool through /api/dsh.tasks', a
   // POST setNote
   const noteRes = await route.fetch(new Request('http://local/api/dsh.tasks', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ op: 'setNote', id: 'session-a', note: '  记得复查  ' }),
+    body: JSON.stringify({ op: 'setNote', id: 'session-a:0', note: '  记得复查  ' }),
   }))
   const noted = await noteRes.json()
-  assert.equal(noted.tasks.find((t) => t.id === 'session-a').note, '记得复查')
+  assert.equal(noted.tasks.find((t) => t.id === 'session-a:0').note, '记得复查')
 
   // Unknown op is 400
   const badRes = await route.fetch(new Request('http://local/api/dsh.tasks', {
@@ -178,8 +180,8 @@ test('host plugin serves GET snapshot, notes and tool through /api/dsh.tasks', a
   assert.equal('tag' in tool.parameters.properties, false)
   assert.equal('tags' in tool.parameters.properties, false)
   const listed = await tool.execute({ action: 'list', period: 'week' })
-  assert.equal(listed.total, 1)
-  assert.equal(listed.tasks[0].id, 'session-a')
+  assert.equal(listed.total, 2)
+  assert.equal(listed.tasks[0].id, 'session-a:0')
   assert.equal('tags' in listed.tasks[0], false)
   await assert.rejects(() => tool.execute({ action: 'tag', id: 'session-a', tags: ['weekly-review'] }), /unknown action/)
   const refreshed = await tool.execute({ action: 'refresh' })
@@ -212,8 +214,43 @@ test('host snapshot sorts tasks by latest user prompt time', async () => {
   const { ctx, routes } = makeMockCtx({ persistence: { async list() { return snapshots } }, storageFacility: makeStoreFacility() })
   apply(ctx)
   const payload = await (await routes[0].fetch(new Request('http://local/api/dsh.tasks'))).json()
-  assert.deepEqual(payload.tasks.map((task) => task.id), ['session-new', 'session-old'])
+  assert.deepEqual(payload.tasks.map((task) => task.id), ['session-new:0', 'session-old:0'])
   assert.equal(payload.tasks[0].latestUserPromptAt, now - 1000)
+})
+
+test('host splits one session into prompt tasks with per-prompt stats and stable order', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-prompts-'))
+  const now = Date.now()
+  const events = [
+    { type: 'turn/start', seq: 0, time: now - 5000, data: { turn: 1 } },
+    { type: 'user/message', seq: 1, time: now - 4000, data: { content: [{ type: 'text', text: '第一轮' }], source: { kind: 'user' } } },
+    { type: 'assistant/message', seq: 2, time: now - 3500, data: { message: { content: [{ type: 'text', text: 'ok' }], source: { provider: 'self', model: 'm1' } }, usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } } },
+    { type: 'turn/end', seq: 3, time: now - 3000, data: { turn: 1, reason: { kind: 'completed' } } },
+    { type: 'turn/start', seq: 4, time: now - 2000, data: { turn: 2 } },
+    { type: 'user/message', seq: 5, time: now - 1000, data: { content: [{ type: 'text', text: '第二轮' }], source: { kind: 'user' } } },
+    { type: 'assistant/message', seq: 6, time: now - 500, data: { message: { content: [{ type: 'text', text: 'ok' }], source: { provider: 'codeplan', model: 'azure/gpt-6.3-astra' } }, usage: { inputTokens: 20, outputTokens: 10, totalTokens: 30 } } },
+  ]
+  const path = await writeLog(root, 'session-p', events)
+  const snapshots = [{ header: { id: 'session-p', createdAt: now - 6000, cwd: '/repo' }, revision: 'r1', location: { kind: 'jsonl', path } }]
+  const agents = new Map([['session-p', { status: 'running' }]])
+  const sessions = new Map([['session-p', {}]])
+  const { ctx, routes } = makeMockCtx({ persistence: { async list() { return snapshots } }, sessions, agents, storageFacility: makeStoreFacility() })
+  apply(ctx)
+  const route = routes[0]
+  const payload = await (await route.fetch(new Request('http://local/api/dsh.tasks'))).json()
+  assert.deepEqual(payload.tasks.map((task) => task.id), ['session-p:5', 'session-p:1'])
+  assert.deepEqual(payload.tasks.map((task) => task.prompt), ['第二轮', '第一轮'])
+  assert.deepEqual(payload.tasks.map((task) => task.status), ['running', 'idle'])
+  assert.deepEqual(payload.tasks.map((task) => task.usage.total), [30, 15])
+  assert.equal(payload.tasks[0].sessionId, 'session-p')
+  assert.equal(payload.tasks[0].promptSeq, 5)
+  assert.equal(payload.tasks[0].live, true)
+  assert.equal(payload.tasks[1].live, false)
+  assert.equal(payload.stats.total, 2)
+  assert.equal(payload.stats.usage.total, 45)
+  assert.deepEqual(payload.stats.byModel.map((m) => m.model).sort(), ['azure/gpt-6.3-astra', 'm1'])
+  const refreshed = await (await route.fetch(new Request('http://local/api/dsh.tasks?refresh=1'))).json()
+  assert.deepEqual(refreshed.tasks.map((task) => task.id), ['session-p:5', 'session-p:1'])
 })
 
 test('host snapshot and stats exclude retired providers and keep new ones', async () => {

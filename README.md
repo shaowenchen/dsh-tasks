@@ -1,6 +1,6 @@
 # dsh-tasks-plugin
 
-Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of top-level sessions, grouped by day and hour. Each session is one task. Search, filter by period or status, and inspect details.
+Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of user prompts, grouped by day and hour. Each user prompt turn is one task. Search, filter by period or status, and inspect details.
 
 ## Install
 
@@ -60,11 +60,11 @@ The panel checks for updates every 5 seconds while visible and catches up when s
 
 Sticky day headings (Today / Yesterday / date) and hour labels show task and token totals. In Today, hour labels use `HH:00`; in This week, This month and All they include the date, for example `12-22 14:00` (with the year when it differs from the current year). Hour labels sit inline to the right of the timeline marker, never over the vertical rail. The rail, hour markers, task dots and date dots share one centre line. The rail uses a softly descending gradient; the current hour has a filled brand-color marker with a halo, while earlier hours use outlined markers.
 
-Tasks are ordered by `latestUserPromptAt` (the timestamp of the task's latest user message), newest first. Ties are ordered by session id; tasks without a user prompt sort at the end in a separate No user prompt group. Background activity, token changes and status changes do not reorder tasks; day and hour groups use the same latest-prompt timestamp so the 5 second refresh does not jump.
+Tasks are ordered by their prompt timestamp (`latestUserPromptAt`), newest first. Ties are ordered by task id (`<sessionId>:<userMessageSeq>`). Background activity, token changes and status changes do not reorder tasks; day and hour groups use the same prompt timestamp so the 5 second refresh does not jump.
 
 Toolbar:
 
-- period tabs: **Today** (running or active today) / **This week** (from Monday) / **This month** (from the 1st) / **All**
+- period tabs: **Today** (prompted today) / **This week** (from Monday) / **This month** (from the 1st) / **All**; filtering uses the prompt timestamp
 - search: title, working directory, models
 - status filter: **Running** by default / All / Completed / Error / Interrupted / Cancelled
 
@@ -77,7 +77,7 @@ Toolbar:
 - model chips: `provider/model`, token usage and call count
 - error banner for failed tasks
 - updated / created timestamps and `Show details`
-- expanded details: latest user prompt, full session id, Open session
+- expanded details: this task's user prompt, full task id (`<sessionId>:<userMessageSeq>`), Open session
 
 ### Scheduled tasks
 
@@ -85,14 +85,18 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
 
 ## Data model
 
-- **Status**: derived from the session log and live agent state:
-  - `running`: agent is running, or a live session has an open turn
-  - `idle`: last turn completed normally
-  - `error`: last turn ended with an error
-  - `cancelled`: last turn was aborted
-  - `interrupted`: open turn with no live agent
-- **Tokens**: summed from `assistant/message` provider `usage` records (input / output / cache read / cache write / total). The "Cached" figure is cache read + cache write.
-- **Models**: every active `provider/model` route used by a task, with its own tokens and call count. Each model row also shows output speed in `tok/s` when reliable timing exists. Speed is `sum(output tokens) / sum(generation seconds)`; generation time is the span between the first and last timestamped entries in the `assistant/message` stream (reasoning, text and tool-call generation, excluding tool execution). Calls without reliable stream timing are excluded from the speed ratio; a model with no timed output shows `—`. Legacy providers `kmd`, `ai-kas` and the retired `codeplan/deepseek/*` routes are hidden from model aggregation and cards. Historical session logs are not modified.
+- **Task**: one task per human `user/message` prompt. Every event after that prompt up to the next prompt (including automatic continuation turns) belongs to the task. The id is `<sessionId>:<userMessageSeq>`; for example user message seq `42` in session `session-abc` is `session-abc:42`.
+- **Subagent sessions**: prompt tasks from subagent/side sessions are independent tasks marked as subagent and linked with `parentSession`; they are not merged into the parent task's counters. For subagents, delegated `agent-message` prompts are treated as the prompt events.
+- **Title**: the session title when present, with `· #N` appended when the session has multiple prompt tasks; otherwise the prompt's first line.
+- **Status**: derived from the task's own turns and the live state of the latest turn:
+  - `running`: the session's agent is running, or the latest turn is open in a live session
+  - `idle`: this task's last turn completed normally
+  - `error`: this task's last turn ended with an error
+  - `cancelled`: this task's last turn was aborted
+  - `interrupted`: this task has an open turn without a live agent, or a follow-up prompt superseded it
+- **Prompt time**: the `user/message` time. Lists, day/hour groups and period filters use this timestamp; the latest prompt task of a session buckets its current live/running state.
+- **Tokens**: summed from `assistant/message` provider `usage` records inside the task's prompt-to-prompt span (input / output / cache read / cache write / total). The "Cached" figure is cache read + cache write.
+- **Models**: every active `provider/model` route used within the task's prompt-to-prompt span, with its own tokens and call count. Each model row also shows output speed in `tok/s` when reliable timing exists. Speed is `sum(output tokens) / sum(generation seconds)`; generation time is the span between the first and last timestamped entries in the `assistant/message` stream (reasoning, text and tool-call generation, excluding tool execution). Calls without reliable stream timing are excluded from the speed ratio; a model with no timed output shows `—`. Legacy providers `kmd`, `ai-kas` and the retired `codeplan/deepseek/*` routes are hidden from model aggregation and cards. Historical session logs are not modified.
 
 ## Agent tool
 
@@ -111,9 +115,9 @@ The package ships `dsh-tasks`, which reads the same session logs and note storag
 
 ```sh
 dsh-tasks list --period current|week|month|all [--status s] [--json]
-dsh-tasks show <session-id>
+dsh-tasks show <session-id>:<user-message-seq>
 dsh-tasks stats --period month --json
-dsh-tasks note <session-id> "follow up"
+dsh-tasks note <session-id>:<user-message-seq> "follow up"
 ```
 
 Data home is `$DSH_HOME` (default `~/.dsh`); override with `$DSH_TASKS_SESSIONS` and `$DSH_TASKS_STORE`.
@@ -125,13 +129,13 @@ The host registers one authenticated exact Fetch route on the `/api` channel:
 - `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, stats, error }`
 - `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }` or `{ op: "refresh" }`; returns the refreshed payload plus `updated`
 
-Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`); existing legacy metadata fields, if present, are left untouched.
+Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`) and are keyed by session id, so every prompt task in one session shares its note; existing legacy metadata fields, if present, are left untouched.
 
 ## Files
 
 | Path | Role |
 |---|---|
-| `lib/index.js` | Host plugin: session folding, storage domain, `/api/dsh.tasks`, `task_manage` tool |
+| `lib/index.js` | Host plugin: prompt task folding, storage domain, `/api/dsh.tasks`, `task_manage` tool |
 | `lib/client.js` | Browser half: sidebar entry + Tasks main panel (`window.__ModuleLoader__` factory) |
 | `lib/core.js` | Pure fold/read helpers shared by host and CLI |
 | `bin/dsh-tasks.js` | Standalone CLI |

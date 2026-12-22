@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import {
-  buildTask, compareTasksByLatestPrompt, createSummary, foldEvent, foldEvents, isBlank, isLegacyModel,
+  buildPromptTasks, buildTask, compareTasksByLatestPrompt, createSummary, foldEvent, foldEvents, isBlank, isLegacyModel,
   readSessionFile, scanSessionRoot, streamTiming, tokensPerSecond, deriveStatus, STATUS,
 } from '../lib/core.js'
 
@@ -69,6 +69,170 @@ test('task prompt projects the latest user message only', () => {
   assert.equal(task.prompt, '最新的用户输入')
   assert.equal(summary.firstPrompt, '第一轮用户输入')
   assert.equal(task.latestUserPromptAt, 1002)
+})
+
+const userEvent = (seq, text, time = 1000 + seq * 1000) => ({
+  type: 'user/message', seq, time,
+  data: { content: [{ type: 'text', text }], source: { kind: 'user' } },
+})
+
+const turnStart = (seq, turn, time = 1000 + seq * 1000) => ({
+  type: 'turn/start', seq, time, data: { turn },
+})
+
+const turnEnd = (seq, turn, kind, time = 1000 + seq * 1000) => ({
+  type: 'turn/end', seq, time, data: { turn, reason: { kind } },
+})
+
+const assistantEvent = (seq, provider, model, total, time = 1000 + seq * 1000) => ({
+  type: 'assistant/message', seq, time,
+  data: {
+    message: { content: [{ type: 'text', text: `answer-${seq}` }], source: { provider, model } },
+    usage: { inputTokens: 1, outputTokens: 1, totalTokens: total },
+  },
+})
+
+function multiPromptEvents() {
+  return [
+    // Real DSH logs start a turn before the turn's first user/message.
+    turnStart(0, 1, 900),
+    userEvent(1, '第一轮对话', 1000),
+    assistantEvent(2, 'self', 'm1', 10),
+    turnEnd(3, 1, 'completed'),
+
+    turnStart(5, 2, 1600),
+    { type: 'step/start', seq: 4, time: 1601, data: { turn: 2, step: 1 } },
+    userEvent(6, '第二轮对话', 2000),
+    assistantEvent(7, 'codeplan', 'azure/gpt-6.3-astra', 20),
+    { type: 'tool/call', seq: 8, time: 2001, data: { turn: 2, name: 'bash' } },
+    { type: 'step/end', seq: 9, time: 2002, data: { turn: 2, step: 1 } },
+    turnEnd(10, 2, 'error'),
+
+    turnStart(11, 3, 2600),
+    userEvent(12, '第三轮对话', 3000),
+    assistantEvent(13, 'self', 'm2', 30),
+  ]
+}
+
+test('prompt tasks split one session by user message with per-turn tokens and models', () => {
+  const summary = createSummary({ id: 'sess-multi', cwd: '/repo', createdAt: 1 })
+  foldEvents(summary, multiPromptEvents())
+  const tasks = buildPromptTasks(summary)
+  assert.deepEqual(tasks.map((task) => task.id), ['sess-multi:1', 'sess-multi:6', 'sess-multi:12'])
+  assert.deepEqual(tasks.map((task) => task.prompt), ['第一轮对话', '第二轮对话', '第三轮对话'])
+  assert.deepEqual(tasks.map((task) => task.title), [
+    '第一轮对话 · #1', '第二轮对话 · #2', '第三轮对话 · #3',
+  ])
+  assert.deepEqual(tasks.map((task) => task.status), ['idle', 'error', 'interrupted'])
+  assert.deepEqual(tasks.map((task) => task.usage.total), [10, 20, 30])
+  assert.deepEqual(tasks.map((task) => task.calls), [1, 1, 1])
+  assert.deepEqual(tasks.map((task) => task.models.map((m) => `${m.provider}/${m.model}`)), [
+    ['self/m1'], ['codeplan/azure/gpt-6.3-astra'], ['self/m2'],
+  ])
+  assert.deepEqual(tasks.map((task) => task.latestUserPromptAt), [1000, 2000, 3000])
+  assert.equal(tasks[1].toolCalls, 1)
+  assert.equal(tasks[0].turns, 1)
+  assert.equal(tasks[1].turns, 1)
+  assert.equal(tasks[2].turns, 0)
+})
+
+test('only the latest prompt is running while earlier prompts keep their own status', () => {
+  const summary = createSummary({ id: 'sess-running', createdAt: 1 })
+  foldEvents(summary, multiPromptEvents())
+  const live = buildPromptTasks(summary, { live: true })
+  assert.deepEqual(live.map((task) => task.status), ['idle', 'error', 'running'])
+  const running = buildPromptTasks(summary, { running: true })
+  assert.deepEqual(running.map((task) => [task.status, task.live]), [
+    ['idle', false], ['error', false], ['running', false],
+  ])
+  const ended = foldEvents(createSummary({ id: 'sess-ends', createdAt: 1 }), [
+    userEvent(0, '取消'), turnStart(1, 1), turnEnd(2, 1, 'aborted'),
+    userEvent(3, '中断'), turnStart(4, 2), turnEnd(5, 2, 'interrupted'),
+  ])
+  assert.deepEqual(buildPromptTasks(ended).map((task) => task.status), ['cancelled', 'interrupted'])
+})
+
+test('automatic continuation turns without a user prompt stay on the previous prompt', () => {
+  const summary = createSummary({ id: 'sess-goal', createdAt: 1 })
+  foldEvents(summary, [
+    userEvent(0, '继续执行'),
+    turnStart(1, 1),
+    assistantEvent(2, 'self', 'm1', 5),
+    turnEnd(3, 1, 'completed'),
+    turnStart(4, 2),
+    assistantEvent(5, 'self', 'm1', 7),
+    turnEnd(6, 2, 'completed'),
+  ])
+  const tasks = buildPromptTasks(summary)
+  assert.equal(tasks.length, 1)
+  assert.equal(tasks[0].id, 'sess-goal:0')
+  assert.equal(tasks[0].usage.total, 12)
+  assert.equal(tasks[0].calls, 2)
+  assert.equal(tasks[0].turns, 2)
+})
+
+test('prompt tasks from the same session sort by prompt time and stable id', () => {
+  const summary = createSummary({ id: 'sess-sort', createdAt: 1 })
+  foldEvents(summary, multiPromptEvents())
+  const sorted = buildPromptTasks(summary).sort(compareTasksByLatestPrompt)
+  assert.deepEqual(sorted.map((task) => task.id), ['sess-sort:12', 'sess-sort:6', 'sess-sort:1'])
+})
+
+test('subagent delegated prompts become independent subagent tasks', () => {
+  const child = createSummary({ id: 'child', createdAt: 1, origin: 'subagent', delegationDepth: 1, parentSession: 'parent' })
+  foldEvents(child, [
+    { type: 'user/message', seq: 0, time: 500, data: { content: [{ type: 'text', text: 'delegated task' }], source: { kind: 'agent-message' } } },
+    turnStart(1, 1, 600),
+    assistantEvent(2, 'self', 'm1', 9),
+    turnEnd(3, 1, 'completed'),
+  ])
+  const tasks = buildPromptTasks(child)
+  assert.equal(tasks.length, 1)
+  assert.equal(tasks[0].id, 'child:0')
+  assert.equal(tasks[0].isSubagent, true)
+  assert.equal(tasks[0].parentSession, 'parent')
+  assert.equal(tasks[0].prompt, 'delegated task')
+
+  // Main-agent messages from subagents are results, not new user prompts.
+  const main = createSummary({ id: 'parent', createdAt: 1 })
+  foldEvents(main, [
+    userEvent(0, 'main prompt'),
+    { type: 'user/message', seq: 1, time: 1500, data: { content: [{ type: 'text', text: 'agent reply' }], source: { kind: 'agent-message' } } },
+  ])
+  assert.equal(buildPromptTasks(main).length, 1)
+})
+
+test('a mid-turn follow-up prompt takes over the open turn with its own tokens', () => {
+  const summary = createSummary({ id: 'sess-mid', createdAt: 1 })
+  foldEvents(summary, [
+    userEvent(0, '第一轮'),
+    turnStart(1, 1, 1100),
+    assistantEvent(2, 'self', 'm1', 5),
+    userEvent(3, '中途追加', 2100),
+    assistantEvent(4, 'self', 'm1', 7),
+    turnEnd(5, 1, 'completed', 2200),
+  ])
+  const tasks = buildPromptTasks(summary)
+  assert.deepEqual(tasks.map((task) => [task.id, task.usage.total, task.status]), [
+    ['sess-mid:0', 5, 'interrupted'],
+    ['sess-mid:3', 7, 'idle'],
+  ])
+})
+
+test('session title prefixes every prompt task and prompt text labels the rest', () => {
+  const summary = createSummary({ id: 'sess-title', createdAt: 1 })
+  foldEvents(summary, [
+    userEvent(0, '写一段文案'),
+    turnStart(1, 1, 1100),
+    turnEnd(2, 1, 'completed'),
+    userEvent(3, '再改一版'),
+    turnStart(4, 2, 2100),
+    turnEnd(5, 2, 'completed'),
+    { type: 'session/title', seq: 6, time: 2200, data: { title: '视频脚本' } },
+  ])
+  assert.deepEqual(buildPromptTasks(summary).map((task) => task.title), [
+    '视频脚本 · #1', '视频脚本 · #2',
+  ])
 })
 
 test('latest user prompt time drives stable newest-first task order', () => {

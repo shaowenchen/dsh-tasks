@@ -76,21 +76,21 @@ function payload() {
     error: null,
     tasks: [
       {
-        id: 'sess-1', title: '实现任务面板', cwd: '/home/u/code', createdAt: now - 3600000, updatedAt: now - 60000, latestUserPromptAt: now - 60000,
+        id: 'sess-1:0', sessionId: 'sess-1', promptSeq: 0, title: '实现任务面板', cwd: '/home/u/code', createdAt: now - 3600000, updatedAt: now - 60000, latestUserPromptAt: now - 60000,
         status: 'running', live: true, error: null, turns: 2, turnsStarted: 2, steps: 9, toolCalls: 14, calls: 9,
         usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 },
         models: [{ provider: 'self', model: 'deepseek-v4.1-flash', calls: 9, usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 } }],
         note: '复查一下', prompt: '做个任务面板', lastAnswer: '完成',
       },
       {
-        id: 'sess-2', title: '上月的旧任务', cwd: '/home/u/old', createdAt: now - 40 * 86400000, updatedAt: now - 40 * 86400000, latestUserPromptAt: now - 40 * 86400000,
+        id: 'sess-2:0', sessionId: 'sess-2', promptSeq: 0, title: '上月的旧任务', cwd: '/home/u/old', createdAt: now - 40 * 86400000, updatedAt: now - 40 * 86400000, latestUserPromptAt: now - 40 * 86400000,
         status: 'idle', live: false, error: null, turns: 1, turnsStarted: 1, steps: 3, toolCalls: 2, calls: 3,
         usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, calls: 3 },
         models: [{ provider: 'codeplan', model: 'azure/gpt-6.3-astra', calls: 3, usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, calls: 3 } }],
         note: null, prompt: '旧任务', lastAnswer: '好', todo: null,
       },
       {
-        id: 'sess-3', title: '出错的任务', cwd: '/home/u/code', createdAt: now - 172800000, updatedAt: now - 172800000, latestUserPromptAt: now - 172800000,
+        id: 'sess-3:0', sessionId: 'sess-3', promptSeq: 0, title: '出错的任务', cwd: '/home/u/code', createdAt: now - 172800000, updatedAt: now - 172800000, latestUserPromptAt: now - 172800000,
         status: 'error', live: false, error: 'ECONNRESET', turns: 1, turnsStarted: 1, steps: 1, toolCalls: 0, calls: 1,
         usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, total: 15, calls: 1 },
         models: [], note: null, prompt: 'x', lastAnswer: null, todo: null,
@@ -438,6 +438,8 @@ test('a poll across day boundaries keeps the card, expansion and scroll anchor',
   const { container, state, posts } = await renderPanel()
   const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
   const root = container.querySelector('.dskt-root')
+  // All keeps a task visible when its prompt time crosses a day boundary.
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   const card = root.querySelector('.dskt-task')
   await act(async () => click(card.querySelector('.dskt-toggle')))
   const toggle = card.querySelector('.dskt-toggle')
@@ -464,6 +466,17 @@ test('a poll across day boundaries keeps the card, expansion and scroll anchor',
   assert.equal(root.querySelector('.dskt-task'), null)
   await act(async () => click(root.querySelector('.dskt-statuschip[data-tone="brand"]')))
   assert.ok(root.querySelector('.dskt-detail'))
+})
+
+test('period filters use the prompt timestamp even for running tasks', async () => {
+  const data = payload()
+  data.tasks[0].latestUserPromptAt = Date.now() - 2 * 86400000
+  const { container } = await renderPanel({ data })
+  assert.equal(container.querySelectorAll('.dskt-task').length, 0)
+  assert.match(container.textContent, /当前范围内没有运行中的任务/)
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  assert.equal(container.querySelectorAll('.dskt-task').length, 1)
+  assert.match(container.textContent, /实现任务面板/)
 })
 
 test('tasks sort by latest user prompt time and remain stable across unchanged polls', async (t) => {
