@@ -26,8 +26,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 ### Overview row
 
 - **Tasks**: task count in the current filter scope, plus a status breakdown chip for every status (Running / Completed / Error / Interrupted / Cancelled), and todo progress when available
-- **Total tokens**: total, input, output, and **Cached** (cache read + cache write)
-- **Cache read**: cache-read tokens, cache share, cache write
+- **Tokens**: total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
 ### Views
@@ -47,7 +46,7 @@ Both views share the toolbar:
 
 - status dot (pulsing while running) and status badge
 - working directory (folder icon)
-- token pills: total / input / output / **Cached** (cache read + cache write shown in tooltip) / cache write when non-zero / call count
+- token pills: total / input / output / **Cached** (cache read + cache write, cache-read breakdown in tooltip) / cache write when non-zero / call count
 - turns, steps, tool call count
 - inline tag editing: click a tag to filter; `×` removes; `+` opens the input (Enter to add, Esc to cancel)
 - model chips: `provider/model`, token usage and call count
