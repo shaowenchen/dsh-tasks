@@ -323,7 +323,7 @@ test('clicking a status chip filters the task list and toggles back', async () =
   assert.equal(container.querySelectorAll('.dskt-task').length, 3)
 })
 
-test('by-type view groups tasks by status and respects the status filter', async () => {
+test('by-type view groups tasks by status and ignores the status filter', async () => {
   const { container } = await renderPanel()
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   const typeTab = [...container.querySelectorAll('.dskt-viewtab')].pop()
@@ -331,8 +331,10 @@ test('by-type view groups tasks by status and respects the status filter', async
   const groups = [...container.querySelectorAll('.dskt-typegroup')]
   assert.ok(groups.length >= 1)
   assert.equal(container.querySelectorAll('.dskt-tagfilter').length, 0)
-  // Click the Error status chip: the board shows only the Error group
+  const groupCount = container.querySelectorAll('.dskt-typegroup').length
+  // Click the Error status chip: the board still shows every status group
   await act(async () => click([...container.querySelectorAll('.dskt-statuschip')].find((el) => el.getAttribute('data-tone') === 'error')))
-  assert.equal(container.querySelectorAll('.dskt-typegroup').length, 1)
-  assert.equal(container.querySelector('.dskt-typegroup').getAttribute('data-type'), 'error')
+  assert.equal(container.querySelectorAll('.dskt-typegroup').length, groupCount)
+  assert.ok(container.querySelector('.dskt-typegroup[data-type="error"]'))
+  assert.ok(container.querySelector('.dskt-typegroup[data-type="idle"]'))
 })
