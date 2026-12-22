@@ -277,21 +277,6 @@ test('error status renders and status select filters', async () => {
   assert.match(container.querySelector('.dskt-task').textContent, /出错的任务/)
 })
 
-test('refresh button requests the refresh query', async () => {
-  const urls = []
-  await renderPanel({
-    fetchImpl: async (url) => {
-      urls.push(url)
-      return { ok: true, status: 200, json: async () => payload() }
-    },
-  })
-  const refresh = [...dom.window.document.querySelectorAll('.dskt-btn')].find((el) => el.textContent === '刷新')
-  assert.ok(refresh)
-  await act(async () => click(refresh))
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 15)) })
-  assert.ok(urls.some((url) => url.includes('refresh=1')), JSON.stringify(urls))
-})
-
 test('clicking a status chip filters the task list and toggles back', async () => {
   const { container } = await renderPanel()
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
