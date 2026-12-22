@@ -170,6 +170,7 @@ test('client bundle registers sidebar entry and main panel with locale dictionar
   assert.ok(dicts.zh['panel.subtitleLead'] && dicts.en['panel.subtitleLead'])
   assert.ok(dicts.zh['delta.tasks'] && dicts.en['delta.tasks'])
   assert.ok(dicts.zh['delta.tokens'] && dicts.en['delta.tokens'])
+  assert.ok(dicts.zh['models.liveSpeedTitle'] && dicts.en['models.liveSpeedTitle'])
   const sidebar = host.registrations.find((r) => r.slot === 'sidebar.panellist')
   assert.equal(sidebar.options.id, 'tasks')
   assert.equal(sidebar.options.label(), '任务')
@@ -210,7 +211,7 @@ test('stat deltas appear for changed poll snapshots and expire', async (t) => {
   const data = payload()
   const { container, state } = await renderPanel({ data })
   assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
-  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
   const next = structuredClone(state.data)
   next.generatedAt += 5000
   next.tasks[0].usage.input += 200
@@ -261,7 +262,7 @@ test('stat deltas stay hidden for first load, unchanged polls, filter changes an
     return { ok: true, status: 200, json: async () => data }
   }
   const { container } = await renderPanel({ data, fetchImpl })
-  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
   assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
   await act(async () => poll())
   assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
@@ -326,6 +327,169 @@ test('model rows show output token speed or an em dash without timing', async ()
   const known = [...container.querySelectorAll('.dskt-modelrow-speed')].find((el) => el.textContent === '100.0 tok/s')
   assert.match(known.getAttribute('title'), /2\.00/)
   assert.match(known.getAttribute('title'), /assistant\/message/)
+})
+
+test('live model speed uses a sliding window and falls back to the average after the task ends', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  const data = payload()
+  const model = data.tasks[0].models[0]
+  model.generationMs = 2000
+  model.speedSamples = 2
+  model.speedOutputTokens = 200
+  model.tokensPerSecond = 100
+  const { container, state } = await renderPanel({ data })
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
+  const speed = () => container.querySelector('.dskt-modelrow-speed')
+  const cardSpeed = () => container.querySelector('.dskt-model-speed')
+  assert.equal(speed().textContent, '100.0 tok/s')
+  assert.equal(cardSpeed().textContent, '100.0 tok/s')
+  assert.equal(speed().getAttribute('data-live'), null)
+  const base = state.data.generatedAt
+  let current = structuredClone(state.data)
+  const push = (step) => {
+    const next = structuredClone(current)
+    next.generatedAt = base + step * 1000
+    const task = next.tasks[0]
+    const entry = task.models[0]
+    for (const target of [task.usage, entry.usage]) {
+      target.output += 200
+      target.total += 200
+    }
+    entry.speedOutputTokens += 200
+    entry.generationMs += 1000
+    current = next
+    state.data = next
+  }
+  for (let step = 1; step <= 3; step++) {
+    push(step)
+    await act(async () => poll())
+    assert.equal(speed().textContent, '200.0 tok/s')
+    assert.equal(cardSpeed().textContent, '200.0 tok/s')
+    assert.equal(speed().getAttribute('data-live'), 'true')
+    assert.match(speed().getAttribute('title'), /实时输出速度/)
+  }
+  const ended = structuredClone(current)
+  ended.generatedAt = base + 4000
+  ended.tasks[0].status = 'idle'
+  ended.tasks[0].live = false
+  state.data = ended
+  await act(async () => poll())
+  assert.equal(speed().textContent, '160.0 tok/s')
+  assert.equal(speed().getAttribute('data-live'), null)
+  assert.match(speed().getAttribute('title'), /5\.00/)
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  const endedCardSpeed = container.querySelector('.dskt-model-speed')
+  assert.equal(endedCardSpeed.textContent, '160.0 tok/s')
+  assert.equal(endedCardSpeed.getAttribute('data-live'), null)
+})
+
+test('live model speed falls back to usage deltas when timing is unavailable', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  const data = payload()
+  const { container, state } = await renderPanel({ data })
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
+  const speed = () => container.querySelector('.dskt-modelrow-speed')
+  assert.equal(speed().textContent, '—')
+  assert.equal(speed().getAttribute('data-live'), null)
+  assert.equal(container.querySelector('.dskt-model-speed'), null)
+  const base = state.data.generatedAt
+  let current = structuredClone(state.data)
+  const push = (step, tokens) => {
+    const next = structuredClone(current)
+    next.generatedAt = base + step * 1000
+    const task = next.tasks[0]
+    const entry = task.models[0]
+    for (const target of [task.usage, entry.usage]) {
+      target.output += tokens
+      target.total += tokens
+    }
+    current = next
+    state.data = next
+  }
+  push(1, 200)
+  await act(async () => poll())
+  assert.equal(speed().textContent, '200.0 tok/s')
+  assert.equal(container.querySelector('.dskt-model-speed').textContent, '200.0 tok/s')
+  assert.equal(speed().getAttribute('data-live'), 'true')
+  push(2, 0)
+  await act(async () => poll())
+  assert.equal(speed().textContent, '100.0 tok/s')
+  push(3, 200)
+  await act(async () => poll())
+  assert.equal(speed().textContent, '133.3 tok/s')
+})
+
+test('live model speed uses receipt time when snapshot timestamps do not advance', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const data = payload()
+  const { container, state } = await renderPanel({ data })
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
+  const speed = () => container.querySelector('.dskt-modelrow-speed')
+  assert.equal(speed().textContent, '—')
+  const next = structuredClone(state.data)
+  next.tasks[0].usage.output += 200
+  next.tasks[0].usage.total += 200
+  next.tasks[0].models[0].usage.output += 200
+  next.tasks[0].models[0].usage.total += 200
+  now += 1000
+  state.data = next
+  await act(async () => poll())
+  assert.equal(speed().textContent, '200.0 tok/s')
+  assert.equal(speed().getAttribute('data-live'), 'true')
+})
+
+test('polling switches between one second while running and five seconds when idle', async (t) => {
+  const intervals = []
+  const timers = new Map()
+  t.mock.method(globalThis, 'setInterval', (fn, ms) => {
+    intervals.push(ms)
+    timers.set(fn, ms)
+    return fn
+  })
+  t.mock.method(globalThis, 'clearInterval', (fn) => { timers.delete(fn) })
+  const { state } = await renderPanel()
+  assert.ok(intervals.includes(1000), intervals.join(', '))
+  assert.equal([...timers.values()].includes(5000), false)
+  const poll = [...timers].find(([, ms]) => ms === 1000)?.[0]
+  assert.ok(poll)
+  const next = structuredClone(state.data)
+  next.tasks[0].status = 'idle'
+  next.tasks[0].live = false
+  state.data = next
+  await act(async () => poll())
+  assert.ok(intervals.includes(5000), intervals.join(', '))
+  assert.equal([...timers.values()].includes(1000), false)
+  assert.equal([...timers.values()].includes(5000), true)
+})
+
+test('running-task fast polling pauses while the document is hidden', async (t) => {
+  const timers = new Set()
+  t.mock.method(globalThis, 'setInterval', (fn, ms) => {
+    if (ms === 1000) timers.add(fn)
+    return fn
+  })
+  t.mock.method(globalThis, 'clearInterval', (fn) => { timers.delete(fn) })
+  t.after(() => { delete document.hidden })
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+  await renderPanel()
+  assert.equal(timers.size, 1)
+  await act(async () => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  assert.equal(timers.size, 0)
+  await act(async () => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  assert.equal(timers.size, 1)
 })
 
 test('period tabs switch between today, week, month and all', async () => {
@@ -506,7 +670,7 @@ test('status filter defaults to Running and manual choices survive a poll', asyn
   assert.equal(container.querySelectorAll('.dskt-task').length, 1)
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   assert.equal(container.querySelectorAll('.dskt-task').length, 3)
-  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
   state.data = structuredClone(state.data)
   await act(async () => poll())
   assert.equal(container.querySelector('.dskt-select').value, 'all')
@@ -532,7 +696,7 @@ test('a new panel opens on Running and gives a clear empty state', async () => {
 test('a poll across day boundaries keeps the card, focus and scroll anchor', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const { container, state, posts } = await renderPanel()
-  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
   const root = container.querySelector('.dskt-root')
   // All keeps a task visible when its prompt time crosses a day boundary.
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
@@ -598,7 +762,7 @@ test('tasks sort by latest user prompt time and remain stable across unchanged p
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   const titles = () => [...container.querySelectorAll('.dskt-task .dskt-task-title')].map((el) => el.textContent)
   assert.deepEqual(titles(), ['上月的旧任务', '出错的任务', '实现任务面板'])
-  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 1000).arguments[0]
   const next = structuredClone(state.data)
   next.tasks[0].updatedAt = Date.now() + 999999
   next.tasks[0].usage.total = 999999
