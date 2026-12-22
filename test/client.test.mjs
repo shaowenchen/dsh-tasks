@@ -519,7 +519,7 @@ test('timeline groups tasks by day and hour', async () => {
   assert.ok(container.querySelectorAll('.dskt-hourgroup').length >= 1)
 })
 
-test('hour labels sit at the hour marker and current hour is marked', async () => {
+test('hour labels stay inline beside the marker and current hour is marked', async () => {
   const data = payload()
   data.tasks[0].updatedAt = Date.now()
   const { container } = await renderPanel({ data })
