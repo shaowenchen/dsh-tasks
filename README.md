@@ -1,6 +1,6 @@
 # dsh-tasks-plugin
 
-Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of top-level sessions, grouped by day and hour. Each session is one task. Search, filter by period or status, and edit tags and notes inline. Tags and notes are shared by session ID with the `task_manage` tool and standalone CLI.
+Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of top-level sessions, grouped by day and hour. Each session is one task. Search, filter by period or status, and edit notes inline.
 
 ## Install
 
@@ -63,7 +63,7 @@ Sticky day headings (Today / Yesterday / date) and hour labels show task and tok
 Toolbar:
 
 - period tabs: **Today** (running or active today) / **This week** (from Monday) / **This month** (from the 1st) / **All**
-- search: title, working directory, tags, note, models
+- search: title, working directory, note, models
 - status filter: **Running** by default / All / Completed / Error / Interrupted / Cancelled
 
 ### Task card
@@ -72,7 +72,6 @@ Toolbar:
 - working directory (folder icon)
 - token pills: total / input / output / **Cached** (cache read + cache write, cache-read breakdown in tooltip) / cache write when non-zero / call count
 - turns, steps, tool call count
-- inline tag editing: `×` removes a tag; `+` opens the input (Enter to add, Esc to cancel)
 - model chips: `provider/model`, token usage and call count
 - error banner for failed tasks
 - updated / created timestamps and `Show details`
@@ -92,11 +91,11 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
   - `interrupted`: open turn with no live agent
 - **Tokens**: summed from `assistant/message` provider `usage` records (input / output / cache read / cache write / total). The "Cached" figure is cache read + cache write.
 - **Models**: every active `provider/model` route used by a task, with its own tokens and call count. Each model row also shows output speed in `tok/s` when reliable timing exists. Speed is `sum(output tokens) / sum(generation seconds)`; generation time is the span between the first and last timestamped entries in the `assistant/message` stream (reasoning, text and tool-call generation, excluding tool execution). Calls without reliable stream timing are excluded from the speed ratio; a model with no timed output shows `—`. Legacy providers `kmd`, `ai-kas` and the retired `codeplan/deepseek/*` routes are hidden from model aggregation and cards. Historical session logs are not modified.
-- **Tags**: case-insensitive deduplication, `#` prefix stripped, max 32 chars each, at most 16 tags per task.
+- **Notes**: stored per session id and editable inline from the task details.
 
 ## Agent tool
 
-The host registers the model-facing `task_manage` tool:
+The host registers the model-facing `task_manage` tool. The `tag` / `untag` actions and `tag` list filter are retained for backwards-compatible data access; the Tasks UI does not display or edit tags.
 
 ```
 action: list | tag | untag | note | refresh
@@ -108,7 +107,7 @@ action: list | tag | untag | note | refresh
 
 ## CLI (offline)
 
-The package ships `dsh-tasks`, which reads the same session logs and tag storage without needing the web server running. The CLI retains the `current` period name and supports `--tag` independently of the panel:
+The package ships `dsh-tasks`, which reads the same session logs and metadata storage without needing the web server running. The CLI retains the `current` period name and its tag utilities for backwards compatibility:
 
 ```sh
 dsh-tasks list --period current|week|month|all [--tag t] [--status s] [--json]
@@ -129,7 +128,7 @@ The host registers one authenticated exact Fetch route on the `/api` channel:
 - `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, tags, stats, error }`
 - `POST /api/dsh.tasks` — body `{ op: "setTags", id, tags }`, `{ op: "setNote", id, note }` or `{ op: "refresh" }`; returns the refreshed payload plus `updated`
 
-Tags and notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`).
+Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`); existing tag metadata, if present, is left untouched.
 
 ## Files
 

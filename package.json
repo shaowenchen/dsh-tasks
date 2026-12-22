@@ -1,7 +1,7 @@
 {
   "name": "dsh-tasks-plugin",
   "version": "0.1.0",
-  "description": "DeepSeek Harness Tasks: an auto-refreshing session timeline grouped by day and hour, with search, period and status filters, token and model stats, tags and notes.",
+  "description": "DeepSeek Harness Tasks: an auto-refreshing session timeline grouped by day and hour, with search, period and status filters, token and model stats, and notes.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {

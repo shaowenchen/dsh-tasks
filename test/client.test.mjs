@@ -288,30 +288,18 @@ test('period tabs switch between today, week, month and all', async () => {
   assert.match(container.textContent, /出错的任务/)
 })
 
-test('tag editing adds a tag and posts setTags', async () => {
+test('tag UI is absent while note editing remains available', async () => {
   const { container, posts } = await renderPanel()
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
-  await act(async () => click(container.querySelector('.dskt-tasktag-add')))
-  const input = container.querySelector('.dskt-tag-input')
-  assert.ok(input, 'tag input opens after clicking +')
-  await act(async () => setInputValue(input, '新标签'))
-  await act(async () => {
-    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-  })
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-  assert.ok(posts.some((p) => p.op === 'setTags' && p.id === 'sess-1' && p.tags.includes('新标签')), JSON.stringify(posts))
-  assert.ok(container.textContent.includes('#新标签'))
-})
-
-test('removing a tag via its × posts setTags without it', async () => {
-  const { container, posts } = await renderPanel()
-  const tag = [...container.querySelectorAll('.dskt-tasktag')].find((el) => el.textContent.startsWith('#视频'))
-  assert.ok(tag)
-  const remove = tag.querySelector('button')
-  assert.ok(remove)
-  await act(async () => click(remove))
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-  assert.ok(posts.some((p) => p.op === 'setTags' && p.id === 'sess-1' && !p.tags.includes('视频')), JSON.stringify(posts))
+  assert.equal(container.querySelector('.dskt-tags'), null)
+  assert.equal(container.querySelector('.dskt-tasktag-add'), null)
+  assert.equal(container.querySelector('.dskt-tag-input'), null)
+  assert.doesNotMatch(container.textContent, /#视频|#重要/)
+  assert.doesNotMatch(container.querySelector('.dskt-search').placeholder, /标签|tags/i)
+  const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
+  await act(async () => click(toggle))
+  assert.ok(container.querySelector('.dskt-note'))
+  assert.equal(posts.some((p) => p.op === 'setTags'), false)
 })
 
 test('search filters by title and shows empty state', async () => {
@@ -437,10 +425,9 @@ test('a poll across day boundaries keeps the card, drafts, focus and scroll anch
   const root = container.querySelector('.dskt-root')
   const card = root.querySelector('.dskt-task')
   await act(async () => click(card.querySelector('.dskt-toggle')))
-  await act(async () => setTextareaValue(card.querySelector('textarea'), '未保存'))
-  await act(async () => click(card.querySelector('.dskt-tasktag-add')))
-  const input = card.querySelector('input')
-  await act(async () => setInputValue(input, '草稿'))
+  const textarea = card.querySelector('textarea')
+  textarea.focus()
+  await act(async () => setTextareaValue(textarea, '未保存'))
   root.scrollTop = 240
   const next = structuredClone(state.data)
   next.tasks[0].updatedAt -= 86400000
@@ -452,8 +439,7 @@ test('a poll across day boundaries keeps the card, drafts, focus and scroll anch
   assert.equal(root.querySelector('.dskt-task'), card)
   assert.match(card.textContent, /跨天更新/)
   assert.equal(card.querySelector('textarea').value, '未保存')
-  assert.equal(document.activeElement, input)
-  assert.equal(input.value, '草稿')
+  assert.equal(document.activeElement, card.querySelector('textarea'))
   assert.equal(root.scrollTop, 280)
   assert.deepEqual(posts, [])
   state.data = structuredClone(next)
@@ -464,7 +450,6 @@ test('a poll across day boundaries keeps the card, drafts, focus and scroll anch
   assert.equal(root.querySelector('.dskt-task'), null)
   await act(async () => click(root.querySelector('.dskt-statuschip[data-tone="brand"]')))
   assert.equal(root.querySelector('textarea').value, '未保存')
-  assert.equal(root.querySelector('.dskt-tag-input').value, '草稿')
 })
 
 test('polling pauses for hidden documents and offscreen panels and resumes once', async (t) => {
