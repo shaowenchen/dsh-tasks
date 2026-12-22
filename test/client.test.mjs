@@ -533,6 +533,15 @@ test('hour labels stay inline beside the marker and current hour is marked', asy
   assert.match(label.textContent, /^\d{2}:\d{2}$/)
 })
 
+test('timeline rail, hour markers, task dots and day dots share one centre line', async () => {
+  const { container } = await renderPanel()
+  const css = container.ownerDocument.getElementById('dsh-tasks-plugin-styles').textContent
+  assert.match(css, /\.dskt-timeline\{--dskt-rail-x:4px;[^}]*background-position:left calc\(var\(--dskt-rail-x\) - 1px\) top/)
+  assert.match(css, /\.dskt-dayitem,\.dskt-hourgroup\{[^}]*margin-left:var\(--dskt-rail-x\)/)
+  assert.match(css, /\.dskt-hourgroup::after\{[^}]*left:-5px;top:50%;width:10px;height:10px;[^}]*transform:translateY\(-50%\)/)
+  assert.match(css, /\.dskt-node\{[^}]*left:-6px;top:19px;width:8px;height:8px;[^}]*border:2px solid/)
+})
+
 test('hour anchors include the date outside Today', async () => {
   const data = payload()
   const now = new Date()
