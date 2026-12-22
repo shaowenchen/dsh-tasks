@@ -326,6 +326,28 @@ test('expanded detail saves a note', async () => {
   assert.ok(posts.some((p) => p.op === 'setNote' && p.id === 'sess-1' && p.note === '新的备注'), JSON.stringify(posts))
 })
 
+test('expanded details show only the latest user prompt and a clear empty state', async () => {
+  const { container } = await renderPanel()
+  const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
+  await act(async () => click(toggle))
+  const detail = container.querySelector('.dskt-detail')
+  assert.match(detail.textContent, /最新 Prompt/)
+  assert.match(detail.textContent, /做个任务面板/)
+  assert.doesNotMatch(detail.textContent, /最近回复/)
+  assert.equal(detail.querySelectorAll('.dskt-detail-text').length, 1)
+})
+
+test('expanded details show an empty prompt message when none exists', async () => {
+  const data = payload()
+  data.tasks[0].prompt = null
+  const { container } = await renderPanel({ data })
+  const toggle = [...container.querySelectorAll('.dskt-toggle')].find((el) => el.textContent.includes('展开详情'))
+  await act(async () => click(toggle))
+  const detail = container.querySelector('.dskt-detail')
+  assert.match(detail.textContent, /暂无用户 Prompt/)
+  assert.equal(detail.querySelectorAll('.dskt-detail-text').length, 1)
+})
+
 test('error status renders and status select filters', async () => {
   const { container } = await renderPanel()
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))

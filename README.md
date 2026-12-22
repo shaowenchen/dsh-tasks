@@ -75,7 +75,7 @@ Toolbar:
 - model chips: `provider/model`, token usage and call count
 - error banner for failed tasks
 - updated / created timestamps and `Show details`
-- expanded details: first prompt, latest answer, note editor, full session id, Open session
+- expanded details: latest user prompt, note editor, full session id, Open session
 
 ### Scheduled tasks
 

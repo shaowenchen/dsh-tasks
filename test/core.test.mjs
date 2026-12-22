@@ -54,6 +54,23 @@ test('foldEvents aggregates usage, models, todos and status', () => {
   assert.equal(task.lastAnswer, '完成')
 })
 
+test('task prompt projects the latest user message only', () => {
+  const summary = createSummary({ id: 'latest-prompt', createdAt: 1 })
+  const user = (seq, text) => ({
+    type: 'user/message', seq, time: 1000 + seq,
+    data: { content: [{ type: 'text', text }], source: { kind: 'user' } },
+  })
+  foldEvents(summary, [
+    user(0, '第一轮用户输入'),
+    user(1, '第二条用户输入'),
+    user(2, '最新的用户输入'),
+    { type: 'user/message', seq: 3, time: 1003, data: { content: [{ type: 'text', text: 'not user' }], source: { kind: 'agent-instructions' } } },
+  ])
+  const task = buildTask(summary)
+  assert.equal(task.prompt, '最新的用户输入')
+  assert.equal(summary.firstPrompt, '第一轮用户输入')
+})
+
 test('legacy providers are excluded from model rows without changing current providers', () => {
   const summary = createSummary({ id: 'legacy', createdAt: 1 })
   const message = (seq, provider, model, total) => ({
