@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import {
-  buildTask, createSummary, foldEvent, foldEvents, isBlank, isLegacyModel,
+  buildTask, compareTasksByLatestPrompt, createSummary, foldEvent, foldEvents, isBlank, isLegacyModel,
   readSessionFile, scanSessionRoot, streamTiming, tokensPerSecond, deriveStatus, STATUS,
 } from '../lib/core.js'
 
@@ -68,6 +68,20 @@ test('task prompt projects the latest user message only', () => {
   const task = buildTask(summary)
   assert.equal(task.prompt, '最新的用户输入')
   assert.equal(summary.firstPrompt, '第一轮用户输入')
+  assert.equal(task.latestUserPromptAt, 1002)
+})
+
+test('latest user prompt time drives stable newest-first task order', () => {
+  const tasks = [
+    { id: 'b-null', latestUserPromptAt: null },
+    { id: 'a-null', latestUserPromptAt: null },
+    { id: 'older', latestUserPromptAt: 100 },
+    { id: 'newer-b', latestUserPromptAt: 300 },
+    { id: 'newer-a', latestUserPromptAt: 300 },
+  ].sort(compareTasksByLatestPrompt)
+  assert.deepEqual(tasks.map((task) => task.id), [
+    'newer-a', 'newer-b', 'older', 'a-null', 'b-null',
+  ])
 })
 
 test('legacy providers are excluded from model rows without changing current providers', () => {

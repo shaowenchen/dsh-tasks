@@ -60,6 +60,8 @@ The panel checks for updates every 5 seconds while visible and catches up when s
 
 Sticky day headings (Today / Yesterday / date) and hour labels show task and token totals. In Today, hour labels use `HH:00`; in This week, This month and All they include the date, for example `12-22 14:00` (with the year when it differs from the current year). Hour labels sit inline to the right of the timeline marker, never over the vertical rail. The rail, hour markers, task dots and date dots share one centre line. The rail uses a softly descending gradient; the current hour has a filled brand-color marker with a halo, while earlier hours use outlined markers.
 
+Tasks are ordered by `latestUserPromptAt` (the timestamp of the task's latest user message), newest first. Ties are ordered by session id; tasks without a user prompt sort at the end in a separate No user prompt group. Background activity, token changes and status changes do not reorder tasks; day and hour groups use the same latest-prompt timestamp so the 5 second refresh does not jump.
+
 Toolbar:
 
 - period tabs: **Today** (running or active today) / **This week** (from Monday) / **This month** (from the 1st) / **All**

@@ -193,6 +193,29 @@ test('periodStart returns monday and month boundaries', () => {
   assert.equal(new Date(periodStart('month', now)).getDate(), 1)
 })
 
+test('host snapshot sorts tasks by latest user prompt time', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-order-'))
+  const now = Date.now()
+  const eventSet = (promptTime) => [
+    { type: 'user/message', seq: 0, time: promptTime, data: { content: [{ type: 'text', text: 'prompt' }], source: { kind: 'user' } } },
+    { type: 'turn/start', seq: 1, time: now + 10000, data: { turn: 1 } },
+    { type: 'turn/end', seq: 2, time: now + 20000, data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  const paths = [
+    await writeLog(root, 'session-old', eventSet(now - 10000)),
+    await writeLog(root, 'session-new', eventSet(now - 1000)),
+  ]
+  const snapshots = paths.map((path, i) => ({
+    header: { id: i === 0 ? 'session-old' : 'session-new', createdAt: now, cwd: '/repo' },
+    revision: `r${i}`, location: { kind: 'jsonl', path },
+  })).reverse()
+  const { ctx, routes } = makeMockCtx({ persistence: { async list() { return snapshots } }, storageFacility: makeStoreFacility() })
+  apply(ctx)
+  const payload = await (await routes[0].fetch(new Request('http://local/api/dsh.tasks'))).json()
+  assert.deepEqual(payload.tasks.map((task) => task.id), ['session-new', 'session-old'])
+  assert.equal(payload.tasks[0].latestUserPromptAt, now - 1000)
+})
+
 test('host snapshot and stats exclude retired providers and keep new ones', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-models-'))
   const now = Date.now()

@@ -76,21 +76,21 @@ function payload() {
     error: null,
     tasks: [
       {
-        id: 'sess-1', title: '实现任务面板', cwd: '/home/u/code', createdAt: now - 3600000, updatedAt: now - 60000,
+        id: 'sess-1', title: '实现任务面板', cwd: '/home/u/code', createdAt: now - 3600000, updatedAt: now - 60000, latestUserPromptAt: now - 60000,
         status: 'running', live: true, error: null, turns: 2, turnsStarted: 2, steps: 9, toolCalls: 14, calls: 9,
         usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 },
         models: [{ provider: 'self', model: 'deepseek-v4.1-flash', calls: 9, usage: { input: 1000, output: 500, cacheRead: 4000, cacheWrite: 0, total: 5500, calls: 9 } }],
         note: '复查一下', prompt: '做个任务面板', lastAnswer: '完成',
       },
       {
-        id: 'sess-2', title: '上月的旧任务', cwd: '/home/u/old', createdAt: now - 40 * 86400000, updatedAt: now - 40 * 86400000,
+        id: 'sess-2', title: '上月的旧任务', cwd: '/home/u/old', createdAt: now - 40 * 86400000, updatedAt: now - 40 * 86400000, latestUserPromptAt: now - 40 * 86400000,
         status: 'idle', live: false, error: null, turns: 1, turnsStarted: 1, steps: 3, toolCalls: 2, calls: 3,
         usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, calls: 3 },
         models: [{ provider: 'codeplan', model: 'azure/gpt-6.3-astra', calls: 3, usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, calls: 3 } }],
         note: null, prompt: '旧任务', lastAnswer: '好', todo: null,
       },
       {
-        id: 'sess-3', title: '出错的任务', cwd: '/home/u/code', createdAt: now - 172800000, updatedAt: now - 172800000,
+        id: 'sess-3', title: '出错的任务', cwd: '/home/u/code', createdAt: now - 172800000, updatedAt: now - 172800000, latestUserPromptAt: now - 172800000,
         status: 'error', live: false, error: 'ECONNRESET', turns: 1, turnsStarted: 1, steps: 1, toolCalls: 0, calls: 1,
         usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, total: 15, calls: 1 },
         models: [], note: null, prompt: 'x', lastAnswer: null, todo: null,
@@ -260,7 +260,7 @@ test('model rows show output token speed or an em dash without timing', async ()
 
 test('period tabs switch between today, week, month and all', async () => {
   const data = payload()
-  data.tasks[2].updatedAt = Date.now()
+  data.tasks[2].latestUserPromptAt = Date.now()
   const { container } = await renderPanel({ data })
   const buttons = () => [...container.querySelectorAll('.dskt-tab')]
   assert.equal(buttons().length, 4)
@@ -444,7 +444,7 @@ test('a poll across day boundaries keeps the card, expansion and scroll anchor',
   toggle.focus()
   root.scrollTop = 240
   const next = structuredClone(state.data)
-  next.tasks[0].updatedAt -= 86400000
+  next.tasks[0].latestUserPromptAt -= 86400000
   next.tasks[0].note = '外部更新'
   next.tasks[0].title = '跨天更新'
   card.getBoundingClientRect = () => ({ top: card.textContent.includes('跨天更新') ? 100 : 60 })
@@ -459,11 +459,54 @@ test('a poll across day boundaries keeps the card, expansion and scroll anchor',
   state.data = structuredClone(next)
   state.data.tasks[0].status = 'idle'
   state.data.tasks[0].live = false
-  state.data.tasks[0].updatedAt = Date.now()
+  state.data.tasks[0].latestUserPromptAt = Date.now()
   await act(async () => poll())
   assert.equal(root.querySelector('.dskt-task'), null)
   await act(async () => click(root.querySelector('.dskt-statuschip[data-tone="brand"]')))
   assert.ok(root.querySelector('.dskt-detail'))
+})
+
+test('tasks sort by latest user prompt time and remain stable across unchanged polls', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  const data = payload()
+  data.tasks[0].latestUserPromptAt = 100
+  data.tasks[1].latestUserPromptAt = 200
+  data.tasks[2].latestUserPromptAt = 200
+  const { container, state } = await renderPanel({ data })
+  const select = container.querySelector('.dskt-select')
+  await act(async () => {
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  const titles = () => [...container.querySelectorAll('.dskt-task .dskt-task-title')].map((el) => el.textContent)
+  assert.deepEqual(titles(), ['上月的旧任务', '出错的任务', '实现任务面板'])
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  const next = structuredClone(state.data)
+  next.tasks[0].updatedAt = Date.now() + 999999
+  next.tasks[0].usage.total = 999999
+  next.tasks[0].status = 'error'
+  next.tasks.reverse()
+  state.data = next
+  await act(async () => poll())
+  assert.deepEqual(titles(), ['上月的旧任务', '出错的任务', '实现任务面板'])
+})
+
+test('tasks without a user prompt sort after prompted tasks', async () => {
+  const data = payload()
+  data.tasks[0].latestUserPromptAt = null
+  data.tasks[1].latestUserPromptAt = null
+  const { container } = await renderPanel({ data })
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'all'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  const titles = [...container.querySelectorAll('.dskt-task .dskt-task-title')].map((el) => el.textContent)
+  assert.equal(titles[0], '出错的任务')
+  assert.equal(titles[1], '实现任务面板')
+  assert.equal(titles[2], '上月的旧任务')
 })
 
 test('polling pauses for hidden documents and offscreen panels and resumes once', async (t) => {
@@ -503,7 +546,7 @@ test('polling pauses for hidden documents and offscreen panels and resumes once'
 
 test('timeline groups tasks by day and hour', async () => {
   const data = payload()
-  data.tasks[0].updatedAt = Date.now()
+  data.tasks[0].latestUserPromptAt = Date.now()
   const { container } = await renderPanel({ data })
   await act(async () => {
     const select = container.querySelector('.dskt-select')
@@ -517,7 +560,7 @@ test('timeline groups tasks by day and hour', async () => {
 
 test('hour labels stay inline beside the marker and current hour is marked', async () => {
   const data = payload()
-  data.tasks[0].updatedAt = Date.now()
+  data.tasks[0].latestUserPromptAt = Date.now()
   const { container } = await renderPanel({ data })
   const hour = container.querySelector('.dskt-hourgroup')
   assert.ok(hour, 'hour group rendered')
@@ -541,8 +584,8 @@ test('timeline rail, hour markers, task dots and day dots share one centre line'
 test('hour anchors include the date outside Today', async () => {
   const data = payload()
   const now = new Date()
-  data.tasks[0].updatedAt = now.getTime()
-  data.tasks[2].updatedAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 14, 30).getTime()
+  data.tasks[0].latestUserPromptAt = now.getTime()
+  data.tasks[2].latestUserPromptAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 14, 30).getTime()
   const { container } = await renderPanel({ data })
   const labels = () => [...container.querySelectorAll('.dskt-hourtime')].map((el) => el.textContent)
   assert.ok(labels().every((label) => /^\d{2}:\d{2}$/.test(label)), labels().join(', '))
@@ -558,7 +601,7 @@ test('hour anchors include the date outside Today', async () => {
 test('hour anchors include the year for tasks from another year', async () => {
   const now = new Date()
   const data = payload()
-  data.tasks[0].updatedAt = new Date(now.getFullYear() - 1, 11, 22, 14, 15).getTime()
+  data.tasks[0].latestUserPromptAt = new Date(now.getFullYear() - 1, 11, 22, 14, 15).getTime()
   const { container } = await renderPanel({ data })
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   const labels = [...container.querySelectorAll('.dskt-hourtime')].map((el) => el.textContent)

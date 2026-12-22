@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
-  buildTask, scanSessionRoot,
+  buildTask, compareTasksByLatestPrompt, scanSessionRoot,
 } from '../lib/core.js'
 
 function dshHome() {
@@ -107,7 +107,7 @@ async function loadTasks() {
       return task
     })
     .filter((task) => task.status !== 'blank')
-  tasks.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.id.localeCompare(b.id))
+  tasks.sort(compareTasksByLatestPrompt)
   return tasks
 }
 
