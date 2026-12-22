@@ -1,0 +1,77 @@
+{
+  "name": "dsh-tasks-plugin",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness plugin: a sidebar Tasks panel over your sessions — timeline and by-type views, current/week/month/all period filters, tag filters, token usage and model stats per task.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./core": "./lib/core.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "dsh-tasks": "./bin/dsh-tasks.js"
+  },
+  "files": [
+    "lib/",
+    "bin/",
+    "locale/",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "tasks",
+    "timeline",
+    "sessions",
+    "tokens",
+    "models",
+    "usage"
+  ],
+  "author": "shaowenchen",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.3.0-rc.1 <0.4.0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shaowenchen/dsh-tasks-plugin.git"
+  },
+  "homepage": "https://github.com/shaowenchen/dsh-tasks-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/shaowenchen/dsh-tasks-plugin/issues"
+  },
+  "scripts": {
+    "test": "node --test --test-force-exit test/*.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

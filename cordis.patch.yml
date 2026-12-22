@@ -1,0 +1,7 @@
+# Bundle patch layer for dsh-tasks-plugin: one host row that registers the
+# authenticated `/api/dsh.tasks` route, the `task_manage` tool and the
+# `dsh_tasks_plugin` tag/note storage domain. The `dsh.client` declaration in
+# package.json makes the web app load ./lib/client.js as the browser half.
+- insert:
+    - id: dsh-tasks-plugin
+      name: dsh-tasks-plugin

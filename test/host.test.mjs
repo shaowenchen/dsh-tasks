@@ -1,0 +1,198 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
+import { apply, periodStart } from '../lib/index.js'
+
+function makeMockCtx({ persistence, sessions, agents, schedule, storageFacility } = {}) {
+  const services = {
+    sessionPersistence: persistence,
+    sessions: sessions ?? new Map(),
+    agents: agents ?? new Map(),
+    schedule,
+    storageDomain: storageFacility,
+    connection: undefined,
+    tools: undefined,
+  }
+  const routes = []
+  const tools = new Map()
+  const disposers = []
+  services.connection = {
+    fetch: {
+      register(route) {
+        routes.push(route)
+        return async () => {}
+      },
+    },
+  }
+  services.tools = {
+    register(tool) {
+      tools.set(tool.name, tool)
+      return async () => {}
+    },
+  }
+  const ctx = {
+    logger: { warn() {}, info() {}, error() {} },
+    get(key) { return services[key] },
+    inject(deps, callback) {
+      const scope = {
+        effect(fn, _label) {
+          const dispose = fn()
+          if (typeof dispose === 'function') disposers.push(dispose)
+          return dispose
+        },
+        connection: services.connection,
+        tools: services.tools,
+        storageDomain: services.storageDomain,
+      }
+      callback(scope)
+    },
+    effect(fn) {
+      const dispose = fn()
+      if (typeof dispose === 'function') disposers.push(dispose)
+      return dispose
+    },
+  }
+  return { ctx, routes, tools, services }
+}
+
+function makeStoreFacility() {
+  const tables = new Map()
+  const tableFor = (name) => {
+    if (!tables.has(name)) tables.set(name, new Map())
+    return tables.get(name)
+  }
+  return {
+    async open(spec) {
+      return {
+        table(name) {
+          const t = tableFor(name)
+          return {
+            get: (key) => t.get(key),
+            entries: () => t.entries(),
+            put: async (key, value) => {
+              spec.tables[name].valueSchema.parse(value)
+              t.set(key, value)
+            },
+            delete: async (key) => t.delete(key),
+          }
+        },
+        close: async () => {},
+      }
+    },
+  }
+}
+
+function sessionLines(id, events, extra = {}) {
+  const header = { type: 'session', version: 4, id, createdAt: 1700000000000, cwd: '/repo', ...extra }
+  return [header, ...events].map((e) => JSON.stringify(e)).join('\n') + '\n'
+}
+
+async function writeLog(root, id, events, extra) {
+  const dir = join(root, '--repo--', id)
+  await mkdir(dir, { recursive: true })
+  const path = join(dir, 'session.v4.jsonl.zstd')
+  await writeFile(path, zstdCompressSync(Buffer.from(sessionLines(id, events, extra))))
+  return path
+}
+
+const baseEvents = (now) => [
+  { type: 'user/message', seq: 0, time: now, data: { content: [{ type: 'text', text: '做一个任务' }], source: { kind: 'user' } } },
+  { type: 'turn/start', seq: 1, time: now + 1, data: { turn: 1 } },
+  { type: 'assistant/message', seq: 2, time: now + 2, data: { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '完成' }], source: { provider: 'kmd', model: 'deepseek-v4.1-flash' } }, usage: { inputTokens: 100, outputTokens: 20, totalTokens: 130, cacheReadTokens: 10 } } },
+  { type: 'step/end', seq: 3, time: now + 3, data: { turn: 1, step: 1 } },
+  { type: 'turn/end', seq: 4, time: now + 4, data: { turn: 1, reason: { kind: 'completed' } } },
+  { type: 'session/title', seq: 5, time: now + 5, data: { title: '任务一', messageSeqs: [0], source: { kind: 'fallback' } } },
+]
+
+test('host plugin serves GET snapshot, tags, notes and tool through /api/dsh.tasks', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-'))
+  const now = Date.now()
+  const p1 = await writeLog(root, 'session-a', baseEvents(now))
+  const p2 = await writeLog(root, 'session-b', baseEvents(now - 40 * 86400000))
+  const p3 = await writeLog(root, 'session-child', baseEvents(now), { delegationDepth: 1, origin: 'subagent' })
+  const snapshots = [
+    { header: { id: 'session-a', createdAt: now, cwd: '/repo' }, revision: 'r1', location: { kind: 'jsonl', path: p1 } },
+    { header: { id: 'session-b', createdAt: now - 40 * 86400000, cwd: '/repo' }, revision: 'r2', location: { kind: 'jsonl', path: p2 } },
+    { header: { id: 'session-child', createdAt: now, cwd: '/repo', delegationDepth: 1, origin: 'subagent' }, revision: 'r3', location: { kind: 'jsonl', path: p3 } },
+  ]
+  const persistence = { async list() { return snapshots } }
+  const schedule = {
+    async catalog() {
+      return [{ id: 'sched-1', title: '每日巡检', kind: 'cron', expression: '0 9 * * *', timeZone: 'Asia/Shanghai', status: 'active', scheduledAt: new Date(now + 3600000).toISOString(), target: { kind: 'new_once' }, lastDelivery: { deliveredAt: new Date(now).toISOString(), targetSessionId: 'session-a' } }]
+    },
+  }
+  const agents = new Map([['session-a', { status: 'running' }]])
+  const { ctx, routes, tools } = makeMockCtx({ persistence, schedule, agents, storageFacility: makeStoreFacility() })
+  apply(ctx)
+  assert.equal(routes.length, 1)
+  const route = routes[0]
+  assert.equal(route.path, '/api/dsh.tasks')
+  assert.deepEqual(route.methods, ['GET', 'POST'])
+  assert.ok(tools.has('task_manage'))
+
+  // GET snapshot: only top-level sessions; status running for session-a (live agent), both have tokens
+  const res = await route.fetch(new Request('http://local/api/dsh.tasks'))
+  assert.equal(res.status, 200)
+  const payload = await res.json()
+  assert.equal(payload.ok, true)
+  assert.equal(payload.tasks.length, 2)
+  const a = payload.tasks.find((t) => t.id === 'session-a')
+  const b = payload.tasks.find((t) => t.id === 'session-b')
+  assert.equal(a.status, 'running')
+  assert.equal(b.status, 'idle')
+  assert.equal(a.usage.total, 130)
+  assert.equal(a.models[0].model, 'deepseek-v4.1-flash')
+  assert.equal(payload.scheduled.length, 1)
+  assert.equal(payload.scheduled[0].title, '每日巡检')
+  assert.equal(payload.stats.total, 2)
+
+  // POST setTags
+  const tagRes = await route.fetch(new Request('http://local/api/dsh.tasks', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ op: 'setTags', id: 'session-b', tags: ['#旧项目', ' maintenance ', '旧项目'] }),
+  }))
+  const tagged = await tagRes.json()
+  assert.equal(tagRes.status, 200)
+  assert.deepEqual(tagged.tasks.find((t) => t.id === 'session-b').tags, ['旧项目', 'maintenance'])
+  assert.deepEqual([...tagged.tags].sort(), ['maintenance', '旧项目'].sort())
+  assert.equal(tagged.updated.tags.length, 2)
+
+  // POST setNote
+  const noteRes = await route.fetch(new Request('http://local/api/dsh.tasks', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ op: 'setNote', id: 'session-a', note: '  记得复查  ' }),
+  }))
+  const noted = await noteRes.json()
+  assert.equal(noted.tasks.find((t) => t.id === 'session-a').note, '记得复查')
+
+  // Unknown op is 400
+  const badRes = await route.fetch(new Request('http://local/api/dsh.tasks', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'nope' }),
+  }))
+  assert.equal(badRes.status, 400)
+
+  // Tool: tag/untag/note/list
+  const tool = tools.get('task_manage')
+  const listed = await tool.execute({ action: 'list', period: 'week' })
+  assert.equal(listed.total, 1)
+  assert.equal(listed.tasks[0].id, 'session-a')
+  const taggedTool = await tool.execute({ action: 'tag', id: 'session-a', tags: ['weekly-review'] })
+  assert.deepEqual(taggedTool.tags, ['weekly-review'])
+  const untagged = await tool.execute({ action: 'untag', id: 'session-a', tags: ['weekly-review'] })
+  assert.deepEqual(untagged.tags, [])
+  const listedTag = await tool.execute({ action: 'list', period: 'all', tag: 'maintenance' })
+  assert.equal(listedTag.total, 1)
+  assert.equal(listedTag.tasks[0].id, 'session-b')
+  const refreshed = await tool.execute({ action: 'refresh' })
+  assert.equal(refreshed.refreshed, true)
+})
+
+test('periodStart returns monday and month boundaries', () => {
+  const now = new Date(2026, 11, 22, 12, 0, 0) // Tuesday 2026-12-22
+  assert.equal(new Date(periodStart('week', now)).getDay(), 1)
+  assert.equal(new Date(periodStart('week', now)).getDate(), 21)
+  assert.equal(new Date(periodStart('month', now)).getDate(), 1)
+})
