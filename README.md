@@ -2,7 +2,7 @@
 
 DeepSeek Harness (dsh) plugin: treats every top-level session as a **task** and provides a sidebar **Tasks** panel with a day-grouped timeline, period and status filters, and per-task token and model statistics.
 
-Each top-level session is one task. The panel shows live status, token usage (including cached tokens), models used, todo progress and scheduled tasks. It supports period filters (**Current / This week / This month / All**), status filters, search, and inline tag and note editing. Tags and notes are stored by session id and shared by the panel, the `task_manage` agent tool and the standalone CLI.
+Each top-level session is one task. The panel shows live status, token usage (including cached tokens), models used, todo progress and scheduled tasks. It supports period filters (**Today / This week / This month / All**), status filters, search, and inline tag and note editing. Tags and notes are stored by session id and shared by the panel, the `task_manage` agent tool and the standalone CLI.
 
 ## Install
 
@@ -31,11 +31,11 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ### Timeline
 
-Tasks are grouped by day (Today / Yesterday / date), with a per-day task count and token total; task cards sit on a vertical line and each node is colored by status. All task cards use one uniform style and full width regardless of status.
+Tasks are grouped by day (Today / Yesterday / date), and inside each day by hour (`HH:00`) with per-hour task/token counts; each day shows its task and token total, and task cards sit on a vertical line whose nodes are colored by status. All task cards use one uniform style and full width regardless of status.
 
 Toolbar:
 
-- period tabs: **Current** (running or active today) / **This week** (from Monday) / **This month** (from the 1st) / **All**
+- period tabs: **Today** (running or active today) / **This week** (from Monday) / **This month** (from the 1st) / **All**
 - search: title, working directory, tags, note, models
 - status filter: All / Running / Completed / Error / Interrupted / Cancelled
 
