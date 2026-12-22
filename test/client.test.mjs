@@ -200,11 +200,17 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.doesNotMatch(text, /上月的旧任务/)
   assert.match(text, /每日巡检/)
   const overview = container.querySelector('.dskt-overview')
-  assert.equal(overview.children.length, 3)
-  assert.ok(overview.querySelector('.dskt-taskspanel'))
-  assert.ok(overview.querySelector('.dskt-tokenpanel'))
-  assert.ok(overview.querySelector('.dskt-modelpanel'))
-  assert.match(overview.querySelector('.dskt-tokenpanel').textContent, /Tokens/)
+  const panels = [...overview.children]
+  assert.equal(panels.length, 3)
+  assert.ok(panels[0].classList.contains('dskt-taskspanel'))
+  assert.ok(panels[1].classList.contains('dskt-tokenpanel'))
+  assert.ok(panels[2].classList.contains('dskt-modelpanel'))
+  const tokens = panels[1].textContent
+  assert.match(tokens, /Tokens/)
+  assert.match(tokens, /输入/)
+  assert.match(tokens, /输出/)
+  assert.match(tokens, /Cached/)
+  assert.match(tokens, /缓存占比/)
 })
 
 test('period tabs switch between today, week, month and all', async () => {
