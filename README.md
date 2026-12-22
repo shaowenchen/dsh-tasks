@@ -1,6 +1,6 @@
 # dsh-tasks-plugin
 
-DeepSeek Harness (dsh) plugin: treats every top-level session as a **task** and provides a sidebar **Tasks** panel with timeline and by-type views, period and status filters, and per-task token and model statistics.
+DeepSeek Harness (dsh) plugin: treats every top-level session as a **task** and provides a sidebar **Tasks** panel with a day-grouped timeline, period and status filters, and per-task token and model statistics.
 
 Each top-level session is one task. The panel shows live status, token usage (including cached tokens), models used, todo progress and scheduled tasks. It supports period filters (**Current / This week / This month / All**), status filters, search, and inline tag and note editing. Tags and notes are stored by session id and shared by the panel, the `task_manage` agent tool and the standalone CLI.
 
@@ -25,27 +25,23 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ### Overview row
 
-- **Tasks**: task count in the current filter scope, plus a clickable status chip for every status (Running / Completed / Error / Interrupted / Cancelled) that filters the list below while every chip keeps its own period+tag count and stays clickable; click again to show all; todo progress when available
+- **Tasks**: task count in the current filter scope, plus a clickable status chip for every status (Running / Completed / Error / Interrupted / Cancelled) that filters the list below while every chip keeps its own period count and stays clickable; click again to show all; todo progress when available
 - **Tokens**: total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
-### Views
+### Timeline
 
-- **Timeline**: groups tasks by day (Today / Yesterday / date), shows per-day task count and tokens, and connects task cards with a vertical timeline colored by status.
-- **By type**: full-width sections (one per status: Running / Completed / Error / Interrupted / Cancelled) with per-type count, token total and the same full-width task cards. The board always shows every status group; the status filter applies to the Timeline view only.
+Tasks are grouped by day (Today / Yesterday / date), with a per-day task count and token total; task cards sit on a vertical line and each node is colored by status. All task cards use one uniform style and full width regardless of status.
 
-All task cards use one uniform style and full width regardless of status.
+Toolbar:
 
-Both views share the toolbar:
-
-- view switch (Timeline / By type)
 - period tabs: **Current** (running or active today) / **This week** (from Monday) / **This month** (from the 1st) / **All**
 - search: title, working directory, tags, note, models
 - status filter: All / Running / Completed / Error / Interrupted / Cancelled
 
 ### Task card
 
-- status dot (pulsing while running) and status badge
+- status dot and status badge
 - working directory (folder icon)
 - token pills: total / input / output / **Cached** (cache read + cache write, cache-read breakdown in tooltip) / cache write when non-zero / call count
 - turns, steps, tool call count
