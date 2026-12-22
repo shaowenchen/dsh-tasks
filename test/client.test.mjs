@@ -167,6 +167,9 @@ test('client bundle registers sidebar entry and main panel with locale dictionar
   const dicts = host.locales.get('dshTasks')
   assert.ok(dicts.zh && dicts.en)
   assert.equal(Object.keys(dicts.zh).length, Object.keys(dicts.en).length)
+  assert.ok(dicts.zh['panel.subtitleLead'] && dicts.en['panel.subtitleLead'])
+  assert.ok(dicts.zh['delta.tasks'] && dicts.en['delta.tasks'])
+  assert.ok(dicts.zh['delta.tokens'] && dicts.en['delta.tokens'])
   const sidebar = host.registrations.find((r) => r.slot === 'sidebar.panellist')
   assert.equal(sidebar.options.id, 'tasks')
   assert.equal(sidebar.options.label(), '任务')
@@ -200,6 +203,73 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(tokens, /输出/)
   assert.match(tokens, /Cached/)
   assert.match(tokens, /缓存占比/)
+})
+
+test('stat deltas appear for changed poll snapshots and expire', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  const data = payload()
+  const { container, state } = await renderPanel({ data })
+  assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  const next = structuredClone(state.data)
+  next.generatedAt += 5000
+  next.tasks[0].usage.input += 200
+  next.tasks[0].usage.output += 300
+  next.tasks[0].usage.cacheRead += 500
+  next.tasks[0].usage.total += 1000
+  next.tasks[0].models[0].usage.input += 200
+  next.tasks[0].models[0].usage.output += 300
+  next.tasks[0].models[0].usage.cacheRead += 500
+  next.tasks[0].models[0].usage.total += 1000
+  const extra = structuredClone(next.tasks[0])
+  extra.id = 'sess-1:1'
+  extra.promptSeq = 1
+  extra.title = '新增任务'
+  extra.prompt = '新任务 prompt'
+  extra.promptFull = '新任务 prompt'
+  extra.latestUserPromptAt = Date.now()
+  extra.updatedAt = extra.latestUserPromptAt
+  extra.usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, calls: 0 }
+  extra.calls = 0
+  extra.models = [{
+    provider: 'codeplan', model: 'azure/gpt-6.3-astra', calls: 1,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, calls: 1 },
+  }]
+  next.tasks.push(extra)
+  state.data = next
+  await act(async () => poll())
+  const deltas = (selector) => [...container.querySelectorAll(selector)].map((el) => el.textContent)
+  assert.deepEqual(deltas('.dskt-sub .dskt-delta'), ['+1 任务', '+1 任务'])
+  assert.deepEqual(deltas('.dskt-taskspanel .dskt-stat-value .dskt-delta'), ['+1 任务'])
+  const tokenDeltas = deltas('.dskt-tokenpanel .dskt-delta')
+  for (const expected of ['+1,000 tokens', '+200 tokens', '+300 tokens', '+500 tokens', '-4%']) {
+    assert.ok(tokenDeltas.includes(expected), `missing ${expected} in ${tokenDeltas.join(', ')}`)
+  }
+  assert.match(deltas('.dskt-modelpanel .dskt-delta').join(' '), /\+1 模型/)
+  assert.equal(container.querySelector('.dskt-tokenpanel .dskt-delta-up').textContent, '+1,000 tokens')
+  assert.equal(container.querySelector('.dskt-tokenpanel .dskt-delta-down').textContent, '-4%')
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1900)) })
+  assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
+})
+
+test('stat deltas stay hidden for first load, unchanged polls, filter changes and failures', async (t) => {
+  const timer = t.mock.method(globalThis, 'setInterval', () => 1)
+  const data = payload()
+  let fail = false
+  const fetchImpl = async () => {
+    if (fail) throw new Error('offline')
+    return { ok: true, status: 200, json: async () => data }
+  }
+  const { container } = await renderPanel({ data, fetchImpl })
+  const poll = timer.mock.calls.find(({ arguments: args }) => args[1] === 5000).arguments[0]
+  assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
+  await act(async () => poll())
+  assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
+  fail = true
+  await act(async () => poll())
+  assert.equal(container.querySelectorAll('.dskt-delta').length, 0)
 })
 
 test('legacy models are hidden from the overview, task cards and search', async () => {
@@ -626,6 +696,16 @@ test('timeline rail, hour markers, task dots and day dots share one centre line'
   assert.match(css, /\.dskt-dayitem,\.dskt-hourgroup\{[^}]*margin-left:var\(--dskt-rail-x\)/)
   assert.match(css, /\.dskt-hourgroup::after\{[^}]*left:-5px;top:50%;width:10px;height:10px;[^}]*transform:translateY\(-50%\)/)
   assert.match(css, /\.dskt-node\{[^}]*left:-6px;top:19px;width:8px;height:8px;[^}]*border:2px solid/)
+})
+
+test('delta badges animate by direction and respect reduced motion', async () => {
+  const { container } = await renderPanel()
+  const css = container.ownerDocument.getElementById('dsh-tasks-plugin-styles').textContent
+  assert.match(css, /\.dskt-delta-up\{[^}]*animation-name:dskt-delta-up/)
+  assert.match(css, /\.dskt-delta-down\{[^}]*animation-name:dskt-delta-down/)
+  assert.match(css, /@keyframes dskt-delta-up\{/)
+  assert.match(css, /@keyframes dskt-delta-down\{/)
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{\.dskt-delta\{animation:none\}\}/)
 })
 
 test('hour anchors include the date outside Today', async () => {

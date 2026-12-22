@@ -62,6 +62,8 @@ Sticky day headings (Today / Yesterday / date) and hour labels show task and tok
 
 Tasks are ordered by their prompt timestamp (`latestUserPromptAt`), newest first. Ties are ordered by task id (`<sessionId>:<userMessageSeq>`). Background activity, token changes and status changes do not reorder tasks; day and hour groups use the same prompt timestamp so the 5 second refresh does not jump.
 
+When a successful poll changes a summary number, a short-lived `+`/`−` delta badge appears beside it (green for increases, red for decreases). The badge fades out after about 1.8 seconds; the first load, unchanged values and failed polls show no delta. Under `prefers-reduced-motion`, the badge remains brief but does not animate.
+
 Toolbar:
 
 - period tabs: **Today** (prompted today) / **This week** (from Monday) / **This month** (from the 1st) / **All**; filtering uses the prompt timestamp
