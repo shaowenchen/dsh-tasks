@@ -493,6 +493,20 @@ test('timeline groups tasks by day and hour', async () => {
   assert.ok(container.querySelectorAll('.dskt-hourgroup').length >= 1)
 })
 
+test('hour labels sit at the hour marker and current hour is marked', async () => {
+  const data = payload()
+  data.tasks[0].updatedAt = Date.now()
+  const { container } = await renderPanel({ data })
+  const hour = container.querySelector('.dskt-hourgroup')
+  assert.ok(hour, 'hour group rendered')
+  const label = hour.querySelector('.dskt-hourtime')
+  assert.ok(label, 'hour label is attached to the hour group')
+  assert.equal(hour.getAttribute('data-current'), 'true')
+  assert.ok(container.querySelectorAll('.dskt-hourgroup[data-current="true"]').length >= 1)
+  assert.equal(hour.children[0].className, 'dskt-hourtime')
+  assert.match(label.textContent, /^\d{2}:\d{2}$/)
+})
+
 test('hour anchors include the date outside Today', async () => {
   const data = payload()
   const now = new Date()
