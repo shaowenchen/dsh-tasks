@@ -208,6 +208,8 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.ok(panels[0].classList.contains('dskt-taskspanel'))
   assert.ok(panels[1].classList.contains('dskt-tokenpanel'))
   assert.ok(panels[2].classList.contains('dskt-modelpanel'))
+  assert.equal(container.querySelectorAll('.dskt-overview .dskt-stat-icon').length, 3)
+  assert.ok(panels[2].querySelector('.dskt-modelpanel-actions .dskt-stat-icon svg'))
   const tokens = panels[1].textContent
   assert.match(tokens, /Tokens/)
   assert.match(tokens, /输入/)
