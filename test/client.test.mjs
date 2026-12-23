@@ -174,7 +174,7 @@ test('client bundle registers sidebar entry and main panel with locale dictionar
   const dicts = host.locales.get('dshTasks')
   assert.ok(dicts.zh && dicts.en)
   assert.equal(Object.keys(dicts.zh).length, Object.keys(dicts.en).length)
-  assert.ok(dicts.zh['panel.subtitleLead'] && dicts.en['panel.subtitleLead'])
+  assert.ok(dicts.zh['panel.subtitleEmpty'] && dicts.en['panel.subtitleEmpty'])
   assert.ok(dicts.zh['delta.tasks'] && dicts.en['delta.tasks'])
   assert.ok(dicts.zh['delta.tokens'] && dicts.en['delta.tokens'])
   assert.ok(dicts.zh['models.liveSpeedTitle'] && dicts.en['models.liveSpeedTitle'])
@@ -218,11 +218,12 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(tokens, /缓存占比/)
 })
 
-test('header shows the total task count and an English quote instead of running info', async () => {
+test('header shows the English quote without the task-count lead', async () => {
   const { container } = await renderPanel()
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  const subtitle = container.querySelector('.dskt-sub')
-  assert.match(subtitle.textContent, /每次对话是一个任务 · 共 3 个/)
+  const subtitle = container.querySelector('.dskt-header .dskt-sub')
+  assert.ok(subtitle)
+  assert.doesNotMatch(subtitle.textContent, /每次对话是一个任务|共 3 个/)
   assert.doesNotMatch(subtitle.textContent, /运行中|running/i)
   assert.match(subtitle.textContent, /Stay hungry, stay foolish\./)
   assert.match(subtitle.textContent, /Steve Jobs/)
@@ -241,8 +242,8 @@ test('header omits the quote when the quote request fails', async () => {
   const { container } = await renderPanel({ fetchImpl })
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   assert.equal(quoteRequests, 1)
-  assert.equal(container.querySelector('.dskt-quote'), null)
-  assert.doesNotMatch(container.querySelector('.dskt-sub').textContent, /运行中|running/i)
+  assert.equal(container.querySelector('.dskt-header .dskt-quote'), null)
+  assert.equal(container.querySelector('.dskt-header .dskt-sub'), null)
 })
 
 test('overview total task and token deltas appear for changed poll snapshots and expire', async (t) => {

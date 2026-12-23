@@ -54,7 +54,7 @@ The overview has three side-by-side panels. Row membership and cumulative token/
 - **Tokens** (middle): total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
-The header subtitle shows the total task count and, when available, a random English quote with its author (fetched from `dummyjson.com/quotes/random`); the running count is not shown. If the quote request fails, only the task count remains.
+The header shows a random English quote with its author when available (fetched from `dummyjson.com/quotes/random`); the task count, running count, and "one task per prompt" lead are not shown. If the quote request fails, the header has no subtitle.
 
 ### Timeline
 
