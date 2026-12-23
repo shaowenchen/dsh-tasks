@@ -1,4 +1,4 @@
-# dsh-tasks-plugin
+# dsh-tasks
 
 Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of user prompts, grouped by day and hour. Each user prompt turn is one task. Search, filter by period or status, and inspect details.
 
@@ -7,18 +7,18 @@ Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of user pr
 Install the latest version straight from GitHub (the default `master` branch); no npm registry or npm account is needed:
 
 ```sh
-dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin
+dsh plugin --profile web add github:shaowenchen/dsh-tasks
 ```
 
 `dsh plugin` installs the package into the profile's `node_modules` and adds
-`dsh-tasks-plugin` to the profile's `dsh.profile.bundles` automatically (the
+`dsh-tasks` to the profile's `dsh.profile.bundles` automatically (the
 package declares `dsh.bundle.patch`). No extra configuration is needed; restart
 `dsh web` afterwards.
 
 To pin a specific commit, append `#<commit>`:
 
 ```sh
-dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin#85b3205
+dsh plugin --profile web add github:shaowenchen/dsh-tasks#85b3205
 ```
 
 A future release may optionally be installed from a tarball path or URL with `dsh plugin --profile web add <tarball path or URL>`.
@@ -26,19 +26,19 @@ A future release may optionally be installed from a tarball path or URL with `ds
 ### Upgrade
 
 ```sh
-dsh plugin --profile web update dsh-tasks-plugin
+dsh plugin --profile web update dsh-tasks
 # or re-run the install command:
-dsh plugin --profile web add github:shaowenchen/dsh-tasks-plugin
+dsh plugin --profile web add github:shaowenchen/dsh-tasks
 ```
 
-`dsh plugin --profile web update dsh-tasks-plugin` refreshes the GitHub-installed
+`dsh plugin --profile web update dsh-tasks` refreshes the GitHub-installed
 package from its spec. A commit-pinned install (`#<commit>`) stays on that commit
 until you run `add` again.
 
 ### Uninstall
 
 ```sh
-dsh plugin --profile web remove dsh-tasks-plugin
+dsh plugin --profile web remove dsh-tasks
 ```
 
 

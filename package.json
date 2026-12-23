@@ -1,5 +1,5 @@
 {
-  "name": "dsh-tasks-plugin",
+  "name": "dsh-tasks",
   "version": "0.1.0",
   "description": "DeepSeek Harness Tasks: a user-prompt timeline with search, period/status filters, cumulative token and model usage, summed live running-session model speed, overview deltas for total tasks and tokens, and 1s/10s polling.",
   "type": "module",
@@ -60,11 +60,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/shaowenchen/dsh-tasks-plugin.git"
+    "url": "git+https://github.com/shaowenchen/dsh-tasks.git"
   },
-  "homepage": "https://github.com/shaowenchen/dsh-tasks-plugin#readme",
+  "homepage": "https://github.com/shaowenchen/dsh-tasks#readme",
   "bugs": {
-    "url": "https://github.com/shaowenchen/dsh-tasks-plugin/issues"
+    "url": "https://github.com/shaowenchen/dsh-tasks/issues"
   },
   "scripts": {
     "test": "node --test --test-force-exit test/*.test.mjs"

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * dsh-tasks — standalone CLI for dsh-tasks-plugin.
+ * dsh-tasks — standalone CLI for dsh-tasks.
  *
  * Reads the same session logs and note storage as the host plugin, so it
  * works offline (dsh web does not need to be running):
@@ -13,7 +13,7 @@
  * Data home: $DSH_HOME (default ~/.dsh). Override the sessions root with
  * $DSH_TASKS_SESSIONS and the storage file with $DSH_TASKS_STORE.
  *
- * @module dsh-tasks-plugin/cli
+ * @module dsh-tasks/cli
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

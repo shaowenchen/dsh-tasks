@@ -28,17 +28,17 @@ test('dsh plugin --profile <name> add installs the local bundle and activates it
 
   // Install into an isolated profile named `tasks-test` (initialized from dsh's default base template).
   const addOut = run(['plugin', '--profile', 'tasks-test', 'add', `file:${source}`])
-  assert.match(addOut + '', /dsh-tasks-plugin|Done|Progress/i)
+  assert.match(addOut + '', /dsh-tasks|Done|Progress/i)
 
   const profilePkg = JSON.parse(await readFile(join(home, 'profiles', 'tasks-test', 'package.json'), 'utf8'))
-  assert.ok(profilePkg.dependencies['dsh-tasks-plugin'], 'dependency recorded in profile package.json')
-  assert.ok(profilePkg.dsh.profile.bundles.includes('dsh-tasks-plugin'), 'bundle selected in profile bundles')
+  assert.ok(profilePkg.dependencies['dsh-tasks'], 'dependency recorded in profile package.json')
+  assert.ok(profilePkg.dsh.profile.bundles.includes('dsh-tasks'), 'bundle selected in profile bundles')
 
-  const installed = JSON.parse(await readFile(join(home, 'profiles', 'tasks-test', 'node_modules', 'dsh-tasks-plugin', 'package.json'), 'utf8'))
-  assert.equal(installed.name, 'dsh-tasks-plugin')
+  const installed = JSON.parse(await readFile(join(home, 'profiles', 'tasks-test', 'node_modules', 'dsh-tasks', 'package.json'), 'utf8'))
+  assert.equal(installed.name, 'dsh-tasks')
 
   // The dump-config composition must contain the plugin row from cordis.patch.yml.
   const dump = run(['--profile', 'tasks-test', '--dump-config'])
-  assert.match(dump, /- id: dsh-tasks-plugin/)
-  assert.match(dump, /name: dsh-tasks-plugin/)
+  assert.match(dump, /- id: dsh-tasks/)
+  assert.match(dump, /name: dsh-tasks/)
 })

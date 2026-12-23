@@ -166,8 +166,8 @@ function setInputValue(input, value) {
 
 test('client bundle registers sidebar entry and main panel with locale dictionaries', () => {
   const { plugin, registration } = setup({ fetchImpl: async () => ({ ok: true, json: async () => payload() }) })
-  assert.equal(registration.id, 'dsh-tasks-plugin')
-  assert.equal(plugin.name, 'dsh-tasks-plugin')
+  assert.equal(registration.id, 'dsh-tasks')
+  assert.equal(plugin.name, 'dsh-tasks')
   assert.deepEqual(plugin.inject, ['slots', 'locale'])
   const host = makeHost()
   plugin.apply(host.ctx)
@@ -437,7 +437,7 @@ test('Models panel shows token totals without call counts or unknown speed place
 
 test('Models panel keeps the model name, token total and speed on one line', async () => {
   const { container } = await renderPanel()
-  const css = container.ownerDocument.getElementById('dsh-tasks-plugin-styles').textContent
+  const css = container.ownerDocument.getElementById('dsh-tasks-styles').textContent
   assert.match(css, /\.dskt-modelrow-top\{[^}]*flex-wrap:nowrap/)
   assert.match(css, /\.dskt-modelrow-name\{[^}]*white-space:nowrap/)
   assert.match(css, /\.dskt-modelrow-val\{[^}]*flex-wrap:nowrap[^}]*flex:none/)
@@ -1038,7 +1038,7 @@ test('hour labels stay inline beside the marker and current hour is marked', asy
 
 test('timeline rail, hour markers, task dots and day dots share one centre line', async () => {
   const { container } = await renderPanel()
-  const css = container.ownerDocument.getElementById('dsh-tasks-plugin-styles').textContent
+  const css = container.ownerDocument.getElementById('dsh-tasks-styles').textContent
   assert.match(css, /\.dskt-timeline\{--dskt-rail-x:4px;[^}]*background-position:left calc\(var\(--dskt-rail-x\) - 1px\) top/)
   assert.match(css, /\.dskt-dayitem,\.dskt-hourgroup\{[^}]*margin-left:var\(--dskt-rail-x\)/)
   assert.match(css, /\.dskt-hourgroup::after\{[^}]*left:-5px;top:50%;width:10px;height:10px;[^}]*transform:translateY\(-50%\)/)
@@ -1047,7 +1047,7 @@ test('timeline rail, hour markers, task dots and day dots share one centre line'
 
 test('delta badges animate by direction and respect reduced motion', async () => {
   const { container } = await renderPanel()
-  const css = container.ownerDocument.getElementById('dsh-tasks-plugin-styles').textContent
+  const css = container.ownerDocument.getElementById('dsh-tasks-styles').textContent
   assert.match(css, /\.dskt-delta-up\{[^}]*animation-name:dskt-delta-up/)
   assert.match(css, /\.dskt-delta-down\{[^}]*animation-name:dskt-delta-down/)
   assert.match(css, /@keyframes dskt-delta-up\{/)
