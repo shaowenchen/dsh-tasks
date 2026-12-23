@@ -275,11 +275,12 @@ test('host snapshot and stats exclude retired providers and keep new ones', asyn
   assert.deepEqual(task.models.map((m) => `${m.provider}/${m.model}`), [
     'codeplan/azure/gpt-6.3-astra',
     'self/deepseek-v4.1-flash',
+    'codeplan/deepseek/deepseek-v4.1-flash',
   ])
   assert.equal(task.usage.total, 150)
-  assert.equal(payload.stats.byModel.length, 2)
-  assert.equal(payload.stats.byModel.reduce((sum, m) => sum + m.usage.total, 0), 90)
-  assert.ok(payload.stats.byModel.every((m) => !/kmd|ai-kas|codeplan\/deepseek/.test(`${m.provider}/${m.model}`)))
+  assert.equal(payload.stats.byModel.length, 3)
+  assert.equal(payload.stats.byModel.reduce((sum, m) => sum + m.usage.total, 0), 120)
+  assert.ok(payload.stats.byModel.every((m) => !/kmd|ai-kas/.test(`${m.provider}/${m.model}`)))
 })
 
 test('host stats aggregate timed model speed and omit unknown timing', async () => {

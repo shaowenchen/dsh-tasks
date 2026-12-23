@@ -270,14 +270,15 @@ test('legacy providers are excluded from model rows without changing current pro
     'future-provider/custom-model',
     'codeplan/azure/gpt-6.3-astra',
     'self/deepseek-v4.1-flash',
+    'codeplan/deepseek/deepseek-v4.1-flash',
   ])
-  assert.equal(task.models.reduce((sum, m) => sum + m.usage.total, 0), 90)
+  assert.equal(task.models.reduce((sum, m) => sum + m.usage.total, 0), 103)
   assert.equal(task.usage.total, 126, 'conversation token totals remain unchanged')
   assert.equal(summary.models['kmd\u0000deepseek-v4.1-flash'].usage.total, 11,
     'folding keeps the original data; only the projected model list is filtered')
   assert.equal(isLegacyModel('kmd', 'x'), true)
   assert.equal(isLegacyModel('ai-kas', 'x'), true)
-  assert.equal(isLegacyModel('codeplan', 'deepseek/x'), true)
+  assert.equal(isLegacyModel('codeplan', 'deepseek/x'), false)
   assert.equal(isLegacyModel('codeplan', 'azure/gpt-6.3-astra'), false)
 })
 

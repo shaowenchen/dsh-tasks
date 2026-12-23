@@ -389,7 +389,7 @@ test('token totals use compact K/M/B units with exact hover values', async (t) =
   assert.equal(delta.getAttribute('title'), '-1,200,000 tokens')
 })
 
-test('legacy models are hidden from the overview, task cards and search', async () => {
+test('legacy provider aliases are hidden while codeplan/deepseek stays visible', async () => {
   const model = (provider, name, total) => ({
     provider, model: name, calls: 1,
     usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, total, calls: 1 },
@@ -406,10 +406,12 @@ test('legacy models are hidden from the overview, task cards and search', async 
   const overview = container.querySelector('.dskt-overview').textContent
   assert.match(overview, /self\/deepseek-v4\.1-flash/)
   assert.match(overview, /codeplan\/azure\/gpt-6\.3-astra/)
-  assert.doesNotMatch(overview, /kmd\/|ai-kas\/|codeplan\/deepseek\//)
+  assert.match(overview, /codeplan\/deepseek\/deepseek-v4\.1-flash/)
+  assert.doesNotMatch(overview, /kmd\/|ai-kas\//)
   const card = container.querySelector('.dskt-task').textContent
   assert.match(card, /self\/deepseek-v4\.1-flash/)
-  assert.doesNotMatch(card, /kmd\/|ai-kas\/|codeplan\/deepseek\//)
+  assert.match(card, /codeplan\/deepseek\/deepseek-v4\.1-flash/)
+  assert.doesNotMatch(card, /kmd\/|ai-kas\//)
   await act(async () => {
     const select = container.querySelector('.dskt-select')
     select.value = 'all'
