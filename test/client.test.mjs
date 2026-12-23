@@ -118,7 +118,7 @@ async function renderPanel({ data = payload(), fetchImpl, workspace } = {}) {
   const posts = []
   const state = { data }
   const fetcher = fetchImpl ?? (async (url, init) => {
-    if (String(url).startsWith('https://dummyjson.com/quotes/random')) {
+    if (String(url).startsWith('https://dummyjson.com/quotes/')) {
       return {
         ok: true,
         status: 200,
@@ -230,10 +230,29 @@ test('header shows the English quote without the task-count lead', async () => {
   assert.ok(subtitle.querySelector('.dskt-quote'))
 })
 
+test('header uses the same quote URL for the entire local day', async () => {
+  const quoteUrls = []
+  const fetchImpl = async (url) => {
+    if (String(url).startsWith('https://dummyjson.com/quotes/')) {
+      quoteUrls.push(String(url))
+      return { ok: true, status: 200, json: async () => ({ quote: 'A daily quote.', author: 'Daily Author' }) }
+    }
+    return { ok: true, status: 200, json: async () => payload() }
+  }
+  const first = await renderPanel({ fetchImpl })
+  const second = await renderPanel({ fetchImpl })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.equal(quoteUrls.length, 2)
+  assert.equal(quoteUrls[0], quoteUrls[1])
+  assert.match(quoteUrls[0], /^https:\/\/dummyjson\.com\/quotes\/\d+$/)
+  assert.match(first.container.querySelector('.dskt-header .dskt-sub').textContent, /A daily quote\./)
+  assert.match(second.container.querySelector('.dskt-header .dskt-sub').textContent, /A daily quote\./)
+})
+
 test('header omits the quote when the quote request fails', async () => {
   let quoteRequests = 0
   const fetchImpl = async (url) => {
-    if (String(url).startsWith('https://dummyjson.com/quotes/random')) {
+    if (String(url).startsWith('https://dummyjson.com/quotes/')) {
       quoteRequests += 1
       throw new Error('quote API unavailable')
     }

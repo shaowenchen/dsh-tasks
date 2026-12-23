@@ -54,7 +54,7 @@ The overview has three side-by-side panels. Row membership and cumulative token/
 - **Tokens** (middle): total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
-The header shows a random English quote with its author when available (fetched from `dummyjson.com/quotes/random`); the task count, running count, and "one task per prompt" lead are not shown. If the quote request fails, the header has no subtitle.
+The header shows one fixed English quote per local calendar day with its author (a date-derived quote id from `dummyjson.com/quotes/{id}`); refreshing on the same day keeps the same quote. The task count, running count, and "one task per prompt" lead are not shown. If the quote request fails, the header has no subtitle.
 
 ### Timeline
 
