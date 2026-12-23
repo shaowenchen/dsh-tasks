@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import {
-  buildPromptTasks, buildTask, compareTasksByLatestPrompt, createSummary, foldEvent, foldEvents, isBlank, isLegacyModel,
+  buildPromptTasks, buildTask, compareTasksByLatestPrompt, createSummary, foldEvent, foldEvents, isBlank,
   readSessionFile, scanSessionRoot, streamTiming, tokensPerSecond, deriveStatus, STATUS,
 } from '../lib/core.js'
 
@@ -248,7 +248,7 @@ test('latest user prompt time drives stable newest-first task order', () => {
   ])
 })
 
-test('legacy providers are excluded from model rows without changing current providers', () => {
+test('all provider rows, including historical aliases, remain visible', () => {
   const summary = createSummary({ id: 'legacy', createdAt: 1 })
   const message = (seq, provider, model, total) => ({
     type: 'assistant/message', seq, time: 1000 + seq,
@@ -271,15 +271,13 @@ test('legacy providers are excluded from model rows without changing current pro
     'codeplan/azure/gpt-6.3-astra',
     'self/deepseek-v4.1-flash',
     'codeplan/deepseek/deepseek-v4.1-flash',
+    'ai-kas/azure/gpt-6.1-terra',
+    'kmd/deepseek-v4.1-flash',
   ])
-  assert.equal(task.models.reduce((sum, m) => sum + m.usage.total, 0), 103)
+  assert.equal(task.models.reduce((sum, m) => sum + m.usage.total, 0), 126)
   assert.equal(task.usage.total, 126, 'conversation token totals remain unchanged')
   assert.equal(summary.models['kmd\u0000deepseek-v4.1-flash'].usage.total, 11,
-    'folding keeps the original data; only the projected model list is filtered')
-  assert.equal(isLegacyModel('kmd', 'x'), true)
-  assert.equal(isLegacyModel('ai-kas', 'x'), true)
-  assert.equal(isLegacyModel('codeplan', 'deepseek/x'), false)
-  assert.equal(isLegacyModel('codeplan', 'azure/gpt-6.3-astra'), false)
+    'folding and projection retain all provider routes')
 })
 
 test('model token speed uses the timed assistant stream and handles missing timing', () => {

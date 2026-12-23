@@ -389,29 +389,29 @@ test('token totals use compact K/M/B units with exact hover values', async (t) =
   assert.equal(delta.getAttribute('title'), '-1,200,000 tokens')
 })
 
-test('legacy provider aliases are hidden while codeplan/deepseek stays visible', async () => {
+test('all provider models, including legacy aliases, stay visible', async () => {
   const model = (provider, name, total) => ({
     provider, model: name, calls: 1,
     usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, total, calls: 1 },
   })
   const data = payload()
   data.tasks[0].models = [
-    model('kmd', 'deepseek-v4.1-flash', 10),
-    model('ai-kas', 'deepseek-v4.1-flash', 20),
-    model('codeplan', 'deepseek/deepseek-v4.1-flash', 30),
     model('self', 'deepseek-v4.1-flash', 40),
-    model('codeplan', 'azure/gpt-6.3-astra', 50),
+    model('codeplan', 'deepseek/deepseek-v4.1-flash', 30),
+    model('ai-kas', 'deepseek-v4.1-flash', 20),
+    model('kmd', 'deepseek-v4.1-flash', 10),
   ]
   const { container } = await renderPanel({ data })
   const overview = container.querySelector('.dskt-overview').textContent
   assert.match(overview, /self\/deepseek-v4\.1-flash/)
-  assert.match(overview, /codeplan\/azure\/gpt-6\.3-astra/)
   assert.match(overview, /codeplan\/deepseek\/deepseek-v4\.1-flash/)
-  assert.doesNotMatch(overview, /kmd\/|ai-kas\//)
+  assert.match(overview, /ai-kas\/deepseek-v4\.1-flash/)
+  assert.match(overview, /kmd\/deepseek-v4\.1-flash/)
   const card = container.querySelector('.dskt-task').textContent
   assert.match(card, /self\/deepseek-v4\.1-flash/)
   assert.match(card, /codeplan\/deepseek\/deepseek-v4\.1-flash/)
-  assert.doesNotMatch(card, /kmd\/|ai-kas\//)
+  assert.match(card, /ai-kas\/deepseek-v4\.1-flash/)
+  assert.match(card, /kmd\/deepseek-v4\.1-flash/)
   await act(async () => {
     const select = container.querySelector('.dskt-select')
     select.value = 'all'
@@ -419,7 +419,7 @@ test('legacy provider aliases are hidden while codeplan/deepseek stays visible',
   })
   const search = container.querySelector('.dskt-search')
   await act(async () => setInputValue(search, 'kmd'))
-  assert.match(container.textContent, /当前筛选条件下没有任务/)
+  assert.match(container.textContent, /实现任务面板/)
   await act(async () => setInputValue(search, 'self'))
   assert.match(container.textContent, /实现任务面板/)
 })

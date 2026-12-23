@@ -253,7 +253,7 @@ test('host splits one session into prompt tasks with per-prompt stats and stable
   assert.deepEqual(refreshed.tasks.map((task) => task.id), ['session-p:5', 'session-p:1'])
 })
 
-test('host snapshot and stats exclude retired providers and keep new ones', async () => {
+test('host snapshot and stats keep all provider models, including aliases', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-models-'))
   const now = Date.now()
   const events = (now) => [
@@ -276,11 +276,14 @@ test('host snapshot and stats exclude retired providers and keep new ones', asyn
     'codeplan/azure/gpt-6.3-astra',
     'self/deepseek-v4.1-flash',
     'codeplan/deepseek/deepseek-v4.1-flash',
+    'ai-kas/azure/gpt-6.1-terra',
+    'kmd/deepseek-v4.1-flash',
   ])
   assert.equal(task.usage.total, 150)
-  assert.equal(payload.stats.byModel.length, 3)
-  assert.equal(payload.stats.byModel.reduce((sum, m) => sum + m.usage.total, 0), 120)
-  assert.ok(payload.stats.byModel.every((m) => !/kmd|ai-kas/.test(`${m.provider}/${m.model}`)))
+  assert.equal(payload.stats.byModel.length, 5)
+  assert.equal(payload.stats.byModel.reduce((sum, m) => sum + m.usage.total, 0), 150)
+  assert.ok(payload.stats.byModel.some((m) => `${m.provider}/${m.model}` === 'kmd/deepseek-v4.1-flash'))
+  assert.ok(payload.stats.byModel.some((m) => `${m.provider}/${m.model}` === 'ai-kas/azure/gpt-6.1-terra'))
 })
 
 test('host stats aggregate timed model speed and omit unknown timing', async () => {
