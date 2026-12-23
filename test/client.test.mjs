@@ -435,6 +435,14 @@ test('Models panel shows token totals without call counts or unknown speed place
   }
 })
 
+test('Models panel keeps the model name, token total and speed on one line', async () => {
+  const { container } = await renderPanel()
+  const css = container.ownerDocument.getElementById('dsh-tasks-plugin-styles').textContent
+  assert.match(css, /\.dskt-modelrow-top\{[^}]*flex-wrap:nowrap/)
+  assert.match(css, /\.dskt-modelrow-name\{[^}]*white-space:nowrap/)
+  assert.match(css, /\.dskt-modelrow-val\{[^}]*flex-wrap:nowrap[^}]*flex:none/)
+})
+
 test('model panel speed ignores historical averages while task cards keep the end-state average', async () => {
   const data = payload()
   data.tasks[0].status = 'idle'
