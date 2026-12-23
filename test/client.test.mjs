@@ -509,6 +509,7 @@ test('model panel live speed sums all running sessions, including ones outside t
   state.data = next
   await act(async () => poll())
   assert.equal(speed().textContent, '600.0 tok/s')
+  assert.equal(speed().nextElementSibling.tagName, 'B')
   assert.equal(speed().getAttribute('data-live'), 'true')
   assert.match(speed().getAttribute('title'), /直接求和/)
   assert.equal(container.querySelector('.dskt-model-speed').textContent, '200.0 tok/s')
