@@ -118,6 +118,13 @@ async function renderPanel({ data = payload(), fetchImpl, workspace } = {}) {
   const posts = []
   const state = { data }
   const fetcher = fetchImpl ?? (async (url, init) => {
+    if (String(url).startsWith('https://dummyjson.com/quotes/random')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ quote: 'Stay hungry, stay foolish.', author: 'Steve Jobs' }),
+      }
+    }
     if (init && init.method === 'POST') {
       const body = JSON.parse(init.body)
       posts.push(body)
@@ -207,6 +214,33 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(tokens, /输出/)
   assert.match(tokens, /Cached/)
   assert.match(tokens, /缓存占比/)
+})
+
+test('header shows the total task count and an English quote instead of running info', async () => {
+  const { container } = await renderPanel()
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  const subtitle = container.querySelector('.dskt-sub')
+  assert.match(subtitle.textContent, /每次对话是一个任务 · 共 3 个/)
+  assert.doesNotMatch(subtitle.textContent, /运行中|running/i)
+  assert.match(subtitle.textContent, /Stay hungry, stay foolish\./)
+  assert.match(subtitle.textContent, /Steve Jobs/)
+  assert.ok(subtitle.querySelector('.dskt-quote'))
+})
+
+test('header omits the quote when the quote request fails', async () => {
+  let quoteRequests = 0
+  const fetchImpl = async (url) => {
+    if (String(url).startsWith('https://dummyjson.com/quotes/random')) {
+      quoteRequests += 1
+      throw new Error('quote API unavailable')
+    }
+    return { ok: true, status: 200, json: async () => payload() }
+  }
+  const { container } = await renderPanel({ fetchImpl })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.equal(quoteRequests, 1)
+  assert.equal(container.querySelector('.dskt-quote'), null)
+  assert.doesNotMatch(container.querySelector('.dskt-sub').textContent, /运行中|running/i)
 })
 
 test('overview total task and token deltas appear for changed poll snapshots and expire', async (t) => {

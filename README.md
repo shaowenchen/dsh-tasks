@@ -54,6 +54,8 @@ The overview has three side-by-side panels. Row membership and cumulative token/
 - **Tokens** (middle): total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
+The header subtitle shows the total task count and, when available, a random English quote with its author (fetched from `dummyjson.com/quotes/random`); the running count is not shown. If the quote request fails, only the task count remains.
+
 ### Timeline
 
 The panel checks for updates every second while a task is running and every 10 seconds when idle, and pauses while the page is hidden or the panel is offscreen. It catches up when shown again. Background updates keep the last successful timeline on screen, including open details and in-progress edits.
