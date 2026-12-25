@@ -48,7 +48,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ## Configuration
 
-Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in the DeepSeek Harness Web UI. The plugin row exposes five live boolean fields, all enabled by default:
+Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in the DeepSeek Harness Web UI, or press the gear button in the Tasks toolbar to open the same configuration in a dialog. The plugin row exposes six live boolean fields (all enabled by default) and an optional `dailyDir` string:
 
 | Field | Default | Controls |
 |---|---|---|
@@ -57,8 +57,24 @@ Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in
 | `floatingConversation` | `true` | Floating panel while a session is open |
 | `floatingPlugins` | `true` | Floating panel on the Plugins page |
 | `floatingOther` | `true` | Floating panel on other pages (Tasks, Automation tasks, Files, and so on) |
+| `dailyAuto` | `true` | Automatically keep today's Markdown work log up to date |
+| `dailyDir` | `""` | Directory for Record daily Markdown files; empty uses `$DSH_HOME/daily-tasks` (an absolute, `~/`, or DSH_HOME-relative path is accepted) |
 
 Changes are saved immediately and take effect on the next polling cycle. The floating panel can also be dragged by its header; its position is stored in the browser's local storage.
+
+The Tasks panel toolbar also provides quick switches for `dailyAuto` (**Record**) and `floatingPanel` (**Floating panel**).
+
+## Daily work log
+
+The host writes a Markdown work log for each local day to `<dailyDir>/YYYY/MM/YYYY-MM-DD.md`. `dailyDir` defaults to `$DSH_HOME/daily-tasks`, so the default is `$DSH_HOME/daily-tasks/YYYY/MM/YYYY-MM-DD.md`; `$DSH_TASKS_DAILY_DIR` overrides both the config and the default. Each day's file contains an overview (task and session counts, statuses, tokens and models) followed by tasks grouped by project working directory and ordered chronologically. Each task records its time, title, status, prompt, saved note, latest result, unfinished todo items, tokens and models.
+
+- With `dailyAuto` enabled (default), today's file is refreshed from task data at most every 30 seconds while snapshots are being requested (for example while the Tasks panel or floating panel is polling). The file is only written when its content changes.
+- The Tasks panel toolbar's **Record** switch turns `dailyAuto` on or off; turning it on makes the next snapshot refresh today's file. The **Floating panel** switch next to it toggles the floating panel master switch.
+- CLI: `dsh-tasks daily [--date YYYY-MM-DD] [--json]`.
+- HTTP API: `POST /api/dsh.tasks` with `{ "op": "writeDaily", "date": "YYYY-MM-DD" }` (the date is optional and defaults to today).
+- Agent tool: the `task_manage` action `writeDaily` accepts an optional `date`.
+
+Generated files are replaced when the content changes; manual edits to a generated file are overwritten on the next update.
 
 ## UI
 
@@ -72,9 +88,21 @@ The overview has three side-by-side panels. Row membership and cumulative token/
 
 The header shows only the title; there is no quote or subtitle. The task count, running count, and "one task per prompt" lead are not shown.
 
+### Daily trend chart
+
+A bar chart above the toolbar shows one bar per time bucket for the selected period: the 24 hours of Today, all seven days of This week, every calendar day of This month, and every day from the earliest task to today for All. The scale labels show the current metric's maximum and midpoint. Use the segmented metric control to switch between **Tasks**, **Tokens**, **Duration**, and **Calls**. Like the overview, the chart follows the selected period and search but not the status filter. Duration is the sum of each task's `updatedAt − createdAt` (from its prompt to its last recorded activity). Hover a bar for the exact date or hour and all four values; on touch devices tap a bar to open the same tooltip and tap it again (or tap outside the chart) to close it.
+
+### Mobile layout
+
+On narrow screens the main Tasks panel stacks the overview cards, gives the chart metrics a full-width segmented row, turns the toolbar into full-width rows, and compacts the timeline, task cards and scheduled section. The conversation Tasks view collapses to a single column on phones and compacts its stats, model rows and timeline, while the configuration dialog and floating panel use tighter mobile spacing and full-width inputs.
+
+### Conversation Tasks view
+
+Every conversation has a **Tasks** view beside the Chat and Trajectory views. It lists the prompt tasks belonging to the current session and to its subagent descendants (following each task's `parentSession` chain), and summarizes them with six cards: task count (with completion rate and a status distribution bar), tokens (total plus input/output/cached and cache share), duration (total, average, activity span and longest task), model output speed (average and live, with model count and calls), per-task average (tokens per task, per turn and per call), and tools & turns (tool calls, turns, steps, average tools per task and open todos). A model section below the cards lists each model with a token-share bar, token total, call count and average output speed. A subagent strip shows the subagent task count, tokens, duration and session count when descendants exist. A timeline below that groups the tasks by local day and hour; each day/hour header shows task count, tokens and duration, and every task is shown as a full task card, including inline approval when that session has a pending approval. The timeline header summarizes the number of active days, active hours and tasks. Subagent cards strip the `Agent lead sent a message:` prefix so their first meaningful line is shown as the title and prompt.
+
 ### Live tasks overlay
 
-A compact panel floats at the bottom-right of **every page** by default and can be dragged by its header to any position (the position is saved in the browser and kept inside the viewport). It lists only tasks whose status is `running` or `approval`, independent of the period, search and status filters of the main Tasks panel. Approval tasks carry the same inline **Reject** / **Allow** buttons, so they can be answered without leaving the current page; the panel is always expanded so those buttons stay available (on narrow screens it widens and uses nearly the full viewport height), and it is portaled above fullscreen right-side panels so the approval buttons remain clickable. It polls every second while it has active tasks and every 5 seconds otherwise. The plugin row configuration controls the master switch (`floatingPanel`) and per-page visibility: `floatingHome` (home / new-session page, no session open), `floatingConversation` (a session is open), `floatingPlugins` (Plugins page), and `floatingOther` (Tasks, Automation tasks, Files and other pages). All default to on.
+A compact panel floats at the bottom-right of **every page** by default and can be dragged by its header to any position (the position is saved in the browser and kept inside the viewport). When the Session panel (the panel containing the Environment section) is visible, the panel defaults to that panel's width and right edge; otherwise it is 260px wide on desktop and a compact 200px on narrow screens (with tighter padding, type and approval controls). It lists only tasks whose status is `running` or `approval`, independent of the period, search and status filters of the main Tasks panel. Approval tasks carry the same inline **Reject** / **Allow** buttons, so they can be answered without leaving the current page. The panel can be collapsed from its header: when collapsed, running tasks are hidden while pending-approval tasks and their buttons stay visible. It is portaled above fullscreen right-side panels so the approval buttons remain clickable. It polls every second while it has active tasks and every 5 seconds otherwise. The plugin row configuration controls the master switch (`floatingPanel`) and per-page visibility: `floatingHome` (home / new-session page, no session open), `floatingConversation` (a session is open), `floatingPlugins` (Plugins page), and `floatingOther` (Tasks, Automation tasks, Files and other pages). All default to on.
 
 ### Timeline
 
@@ -130,10 +158,11 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
 The host registers the model-facing `task_manage` tool. The note action remains available through the tool and HTTP API; the Tasks UI does not display or edit notes.
 
 ```
-action: list | note | refresh
+action: list | note | refresh | writeDaily
   list      optional: period week|month|all, status, limit
   note:     id, note
   refresh:  force rescan of session logs
+  writeDaily: optional date YYYY-MM-DD
 ```
 
 ## CLI (offline)
@@ -145,16 +174,17 @@ dsh-tasks list --period current|week|month|all [--status s] [--json]
 dsh-tasks show <session-id>:<user-message-seq>
 dsh-tasks stats --period month --json
 dsh-tasks note <session-id>:<user-message-seq> "follow up"
+dsh-tasks daily [--date YYYY-MM-DD] [--json]
 ```
 
-Data home is `$DSH_HOME` (default `~/.dsh`); override with `$DSH_TASKS_SESSIONS` and `$DSH_TASKS_STORE`.
+Data home is `$DSH_HOME` (default `~/.dsh`); override the sessions root with `$DSH_TASKS_SESSIONS`, the note store with `$DSH_TASKS_STORE`, and the daily report root with `$DSH_TASKS_DAILY_DIR`.
 
 ## HTTP API
 
 The host registers one authenticated exact Fetch route on the `/api` channel:
 
 - `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
-- `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }` or `{ op: "refresh" }`; returns the refreshed payload plus `updated`
+- `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }`, `{ op: "refresh" }`, `{ op: "writeDaily", date? }`, or `{ op: "setConfig", key, value }`; setNote returns the refreshed payload plus `updated`, writeDaily returns `{ ok, daily: { date, path, tasks, written } }`, and setConfig returns `{ ok, config }`
 
 Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`) and are keyed by session id, so every prompt task in one session shares its note; existing legacy metadata fields, if present, are left untouched.
 
@@ -165,6 +195,7 @@ Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tas
 | `lib/index.js` | Host plugin: prompt task folding, storage domain, `/api/dsh.tasks`, `task_manage` tool |
 | `lib/client.js` | Browser half: sidebar entry + Tasks main panel (`window.__ModuleLoader__` factory) |
 | `lib/core.js` | Pure fold/read helpers shared by host and CLI |
+| `lib/daily.js` | Daily work-log Markdown builder and year/month/day file writer |
 | `bin/dsh-tasks.js` | Standalone CLI |
 | `cordis.patch.yml` | Bundle patch inserting the host row |
 | `locale/{zh,en}.json` | Plugin manager title and description |

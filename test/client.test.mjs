@@ -39,7 +39,7 @@ function setup({ fetchImpl }) {
   return { registration, plugin: exports }
 }
 
-function makeHost({ workspace } = {}) {
+function makeHost({ workspace, uiSession, layout, configForms } = {}) {
   const locales = new Map()
   const registrations = []
   const disposers = []
@@ -49,7 +49,14 @@ function makeHost({ workspace } = {}) {
       if (typeof dispose === 'function') disposers.push(dispose)
       return dispose
     },
-    get(key) { return key === 'uiWorkspace' ? workspace : undefined },
+    get(key) {
+      if (key === 'uiWorkspace') return workspace
+      if (key === 'uiSession') return uiSession
+      if (key === 'layout') return layout
+      if (key === 'configForms') return configForms
+      return undefined
+    },
+    uiSession,
     locale: {
       register(ns, dicts) { locales.set(ns, dicts); return () => {} },
       bind(ns) { return (key) => locales.get(ns)?.zh?.[key] ?? key },
@@ -114,17 +121,10 @@ test.afterEach(async () => {
   dom.window.document.body.innerHTML = ''
 })
 
-async function renderPanel({ data = payload(), fetchImpl, workspace } = {}) {
+async function renderPanel({ data = payload(), fetchImpl, workspace, uiSession, configForms } = {}) {
   const posts = []
   const state = { data }
   const fetcher = fetchImpl ?? (async (url, init) => {
-    if (String(url).startsWith('https://dummyjson.com/quotes/')) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ quote: 'Stay hungry, stay foolish.', author: 'Steve Jobs' }),
-      }
-    }
     if (init && init.method === 'POST') {
       const body = JSON.parse(init.body)
       posts.push(body)
@@ -137,7 +137,7 @@ async function renderPanel({ data = payload(), fetchImpl, workspace } = {}) {
     return { ok: true, status: 200, json: async () => state.data }
   })
   const { plugin } = setup({ fetchImpl: fetcher })
-  const host = makeHost({ workspace })
+  const host = makeHost({ workspace, uiSession, configForms })
   hosts.push(host)
   plugin.apply(host.ctx)
   assert.ok(host.registrations.some((r) => r.slot === 'sidebar.panellist' && r.options.id === 'tasks'))
@@ -154,6 +154,70 @@ async function renderPanel({ data = payload(), fetchImpl, workspace } = {}) {
   return { container, root, posts, state }
 }
 
+async function renderOverlay({ data = payload(), uiSession, layout, slotProps } = {}) {
+  const state = { data }
+  const fetcher = async (url, init) => {
+    if (init && init.method === 'POST') {
+      return { ok: true, status: 200, json: async () => state.data }
+    }
+    return { ok: true, status: 200, json: async () => state.data }
+  }
+  const { plugin } = setup({ fetchImpl: fetcher })
+  const host = makeHost({ uiSession, layout })
+  hosts.push(host)
+  plugin.apply(host.ctx)
+  const overlayReg = host.registrations.find((r) => r.slot === 'shell.overlay' && r.options.id === 'tasks-live')
+  assert.ok(overlayReg, 'live tasks overlay registered in shell.overlay')
+  const container = dom.window.document.createElement('div')
+  dom.window.document.body.appendChild(container)
+  const root = ReactDOMClient.createRoot(container)
+  mounted.push(root)
+  await act(async () => {
+    root.render(React.createElement(overlayReg.component, {
+      usePanelInfo: (select) => select({ activePanelId: null }),
+      useSessions: (select) => select({ byId: {} }),
+      ...slotProps,
+    }))
+  })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
+  return { container, root, state }
+}
+
+async function renderSessionView({ data = payload(), sessionId = 'sess-1' } = {}) {
+  const state = { data }
+  const fetcher = async (url, init) => {
+    if (init && init.method === 'POST') {
+      return { ok: true, status: 200, json: async () => state.data }
+    }
+    return { ok: true, status: 200, json: async () => state.data }
+  }
+  const { plugin } = setup({ fetchImpl: fetcher })
+  const host = makeHost()
+  hosts.push(host)
+  plugin.apply(host.ctx)
+  const viewReg = host.registrations.find((r) => r.slot === 'conversation.view' && r.options.id === 'tasks')
+  assert.ok(viewReg, 'conversation tasks view registered')
+  assert.equal(viewReg.options.label(), '任务')
+  const container = dom.window.document.createElement('div')
+  dom.window.document.body.appendChild(container)
+  const root = ReactDOMClient.createRoot(container)
+  mounted.push(root)
+  await act(async () => {
+    root.render(React.createElement(viewReg.component, { sessionId }))
+  })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
+  return { container, root, state }
+}
+
+function overlayPageProps({ panelId = null, hasSession = false } = {}) {
+  return {
+    usePanelInfo: (select) => select({ activePanelId: panelId }),
+    useSessions: (select) => select({
+      byId: hasSession ? { 'session-current': { retainedBy: { mainView: 1 } } } : {},
+    }),
+  }
+}
+
 function click(el) {
   el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
 }
@@ -168,7 +232,7 @@ test('client bundle registers sidebar entry and main panel with locale dictionar
   const { plugin, registration } = setup({ fetchImpl: async () => ({ ok: true, json: async () => payload() }) })
   assert.equal(registration.id, 'dsh-tasks')
   assert.equal(plugin.name, 'dsh-tasks')
-  assert.deepEqual(plugin.inject, ['slots', 'locale'])
+    assert.deepEqual(plugin.inject, ['slots', 'locale', 'uiSession'])
   const host = makeHost()
   plugin.apply(host.ctx)
   const dicts = host.locales.get('dshTasks')
@@ -200,7 +264,7 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(text, /5\.5K/)
   assert.doesNotMatch(text, /上月的旧任务/)
   assert.match(text, /每日巡检/)
-  assert.match(text, /空闲 10 秒/)
+  assert.match(text, /空闲 5 秒/)
   const overview = container.querySelector('.dskt-overview')
   const panels = [...overview.children]
   assert.equal(panels.length, 3)
@@ -217,51 +281,12 @@ test('panel shows today’s tasks with status, tokens and models', async () => {
   assert.match(tokens, /缓存占比/)
 })
 
-test('header shows the English quote without the task-count lead', async () => {
+test('header shows only the title, without quote or task-count lead', async () => {
   const { container } = await renderPanel()
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  const subtitle = container.querySelector('.dskt-header .dskt-sub')
-  assert.ok(subtitle)
-  assert.doesNotMatch(subtitle.textContent, /每次对话是一个任务|共 3 个/)
-  assert.doesNotMatch(subtitle.textContent, /运行中|running/i)
-  assert.match(subtitle.textContent, /Stay hungry, stay foolish\./)
-  assert.match(subtitle.textContent, /Steve Jobs/)
-  assert.ok(subtitle.querySelector('.dskt-quote'))
-})
-
-test('header uses the same quote URL for the entire local day', async () => {
-  const quoteUrls = []
-  const fetchImpl = async (url) => {
-    if (String(url).startsWith('https://dummyjson.com/quotes/')) {
-      quoteUrls.push(String(url))
-      return { ok: true, status: 200, json: async () => ({ quote: 'A daily quote.', author: 'Daily Author' }) }
-    }
-    return { ok: true, status: 200, json: async () => payload() }
-  }
-  const first = await renderPanel({ fetchImpl })
-  const second = await renderPanel({ fetchImpl })
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.equal(quoteUrls.length, 2)
-  assert.equal(quoteUrls[0], quoteUrls[1])
-  assert.match(quoteUrls[0], /^https:\/\/dummyjson\.com\/quotes\/\d+$/)
-  assert.match(first.container.querySelector('.dskt-header .dskt-sub').textContent, /A daily quote\./)
-  assert.match(second.container.querySelector('.dskt-header .dskt-sub').textContent, /A daily quote\./)
-})
-
-test('header omits the quote when the quote request fails', async () => {
-  let quoteRequests = 0
-  const fetchImpl = async (url) => {
-    if (String(url).startsWith('https://dummyjson.com/quotes/')) {
-      quoteRequests += 1
-      throw new Error('quote API unavailable')
-    }
-    return { ok: true, status: 200, json: async () => payload() }
-  }
-  const { container } = await renderPanel({ fetchImpl })
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.equal(quoteRequests, 1)
-  assert.equal(container.querySelector('.dskt-header .dskt-quote'), null)
+  assert.equal(container.querySelector('.dskt-header .dskt-title').textContent, '任务')
   assert.equal(container.querySelector('.dskt-header .dskt-sub'), null)
+  assert.equal(container.querySelector('.dskt-header .dskt-quote'), null)
 })
 
 test('overview total task and token deltas appear for changed poll snapshots and expire', async (t) => {
@@ -638,7 +663,7 @@ test('polling switches between one second while running and ten seconds when idl
   t.mock.method(globalThis, 'clearInterval', (fn) => { timers.delete(fn) })
   const { state } = await renderPanel()
   assert.ok(intervals.includes(1000), intervals.join(', '))
-  assert.equal([...timers.values()].includes(10000), false)
+  assert.equal([...timers.values()].includes(5000), false)
   const poll = [...timers].find(([, ms]) => ms === 1000)?.[0]
   assert.ok(poll)
   const next = structuredClone(state.data)
@@ -646,9 +671,9 @@ test('polling switches between one second while running and ten seconds when idl
   next.tasks[0].live = false
   state.data = next
   await act(async () => poll())
-  assert.ok(intervals.includes(10000), intervals.join(', '))
+  assert.ok(intervals.includes(5000), intervals.join(', '))
   assert.equal([...timers.values()].includes(1000), false)
-  assert.equal([...timers.values()].includes(10000), true)
+  assert.equal([...timers.values()].includes(5000), true)
 })
 
 test('running-task fast polling pauses while the document is hidden', async (t) => {
@@ -839,6 +864,537 @@ test('clicking a status chip filters the task list and toggles back', async () =
   assert.match(container.textContent, /当前筛选条件下没有任务/)
 })
 
+test('awaiting approval has its own status chip and shows in the Running view', async () => {
+  const data = payload()
+  data.tasks[0].status = 'approval'
+  const { container } = await renderPanel({ data })
+  const card = container.querySelector('.dskt-task')
+  assert.ok(card)
+  assert.match(card.textContent, /实现任务面板/)
+  assert.match(card.querySelector('.dskt-badge').textContent, /待审批/)
+  const chips = [...container.querySelectorAll('.dskt-statuschip')]
+  const approvalChip = chips.find((chip) => chip.textContent.includes('待审批'))
+  assert.ok(approvalChip)
+  assert.equal(approvalChip.querySelector('b').textContent, '1')
+  const runningChip = chips.find((chip) => chip.getAttribute('data-tone') === 'brand')
+  assert.equal(runningChip.querySelector('b').textContent, '1')
+  await act(async () => click(approvalChip))
+  assert.equal(container.querySelectorAll('.dskt-task').length, 1)
+  assert.equal(container.querySelector('.dskt-select').value, 'approval')
+  await act(async () => click(approvalChip))
+  assert.equal(container.querySelector('.dskt-select').value, 'all')
+  assert.equal(container.querySelectorAll('.dskt-task').length, 1)
+})
+
+test('approval task answers its pending approval inline from the task card', async () => {
+  let snapshot = new Map()
+  const listeners = new Set()
+  const answers = []
+  const makePending = (key, toolName) => ({
+    kind: 'approval',
+    key,
+    sessionId: 'sess-1',
+    toolName,
+    reason: 'needs write access',
+    answerable: true,
+    answer(outcome) {
+      answers.push(outcome)
+      this.answerable = false
+      snapshot = new Map()
+      for (const listener of [...listeners]) listener()
+      return Promise.resolve()
+    },
+  })
+  const uiSession = {
+    pendingInteractions: {
+      subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+      getSnapshot() { return snapshot },
+    },
+  }
+  snapshot = new Map([['sess-1', makePending('approval:1', 'bash')]])
+  const data = payload()
+  data.tasks[0].status = 'approval'
+  const { container } = await renderPanel({ data, uiSession })
+  const card = container.querySelector('.dskt-task')
+  assert.match(card.querySelector('.dskt-approval').textContent, /工具 bash 请求审批/)
+  assert.match(card.querySelector('.dskt-approval').textContent, /needs write access/)
+  let buttons = [...card.querySelectorAll('.dskt-approval button')]
+  assert.deepEqual(buttons.map((button) => button.textContent), ['拒绝', '允许'])
+  await act(async () => click(buttons[1]))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(answers, ['allowed-once'])
+  assert.equal(container.querySelector('.dskt-approval'), null)
+
+  await act(async () => {
+    snapshot = new Map([['sess-1', makePending('approval:2', 'write')]])
+    for (const listener of [...listeners]) listener()
+  })
+  buttons = [...container.querySelectorAll('.dskt-approval button')]
+  assert.deepEqual(buttons.map((button) => button.textContent), ['拒绝', '允许'])
+  await act(async () => click(buttons[0]))
+  assert.deepEqual(answers, ['allowed-once', 'rejected'])
+  assert.equal(container.querySelector('.dskt-approval'), null)
+})
+
+test('live tasks overlay shows only running and approval tasks and answers approval inline', async () => {
+  let snapshot = new Map()
+  const listeners = new Set()
+  const answers = []
+  const pending = {
+    kind: 'approval',
+    key: 'approval:1',
+    sessionId: 'sess-1',
+    toolName: 'bash',
+    reason: 'needs access',
+    answerable: true,
+    answer(outcome) {
+      answers.push(outcome)
+      this.answerable = false
+      snapshot = new Map()
+      for (const listener of [...listeners]) listener()
+      return Promise.resolve()
+    },
+  }
+  snapshot = new Map([['sess-1', pending]])
+  const uiSession = {
+    pendingInteractions: {
+      subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+      getSnapshot() { return snapshot },
+    },
+  }
+  const data = payload()
+  data.tasks[0].status = 'approval'
+  data.tasks[1].status = 'running'
+  const { container } = await renderOverlay({ data, uiSession })
+  const overlay = container.querySelector('.dskt-live')
+  assert.equal(overlay.querySelector('.dskt-live-title').textContent, '任务')
+  assert.equal(overlay.querySelector('.dskt-live-count'), null)
+  const items = [...container.querySelectorAll('.dskt-live-item')]
+  assert.deepEqual(items.map((item) => item.getAttribute('data-status')), ['approval', 'running'])
+  assert.doesNotMatch(overlay.textContent, /出错的任务/)
+  const buttons = [...items[0].querySelectorAll('.dskt-approval button')]
+  assert.deepEqual(buttons.map((button) => button.textContent), ['拒绝', '允许'])
+  await act(async () => click(buttons[1]))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(answers, ['allowed-once'])
+  assert.equal(container.querySelector('.dskt-approval'), null)
+  assert.ok(container.querySelector('.dskt-live-toggle'))
+  assert.ok(container.querySelector('.dskt-live-body'))
+})
+
+test('collapsing the live tasks overlay keeps approval tasks and their buttons visible', async () => {
+  const runningData = payload()
+  runningData.tasks[0].status = 'running'
+  runningData.tasks[1].status = 'running'
+  const onlyRunning = await renderOverlay({ data: runningData })
+  const onlyPanel = onlyRunning.container.querySelector('.dskt-live')
+  await act(async () => click(onlyRunning.container.querySelector('.dskt-live-toggle')))
+  assert.equal(onlyPanel.getAttribute('data-collapsed'), 'true')
+  assert.equal(onlyRunning.container.querySelector('.dskt-live-body'), null)
+
+  const listeners = new Set()
+  const pending = {
+    kind: 'approval',
+    key: 'approval:1',
+    sessionId: 'sess-1',
+    toolName: 'bash',
+    answerable: true,
+    answer: () => Promise.resolve(),
+  }
+  const snapshot = new Map([['sess-1', pending]])
+  const uiSession = {
+    pendingInteractions: {
+      subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+      getSnapshot() { return snapshot },
+    },
+  }
+  const approvalData = payload()
+  approvalData.tasks[0].status = 'approval'
+  approvalData.tasks[1].status = 'running'
+  const withApproval = await renderOverlay({ data: approvalData, uiSession })
+  await act(async () => click(withApproval.container.querySelector('.dskt-live-toggle')))
+  const items = [...withApproval.container.querySelectorAll('.dskt-live-item')]
+  assert.equal(items.length, 1)
+  assert.equal(items[0].getAttribute('data-status'), 'approval')
+  const buttons = [...items[0].querySelectorAll('.dskt-approval button')]
+  assert.deepEqual(buttons.map((button) => button.textContent), ['拒绝', '允许'])
+  assert.equal(buttons[0].disabled, false)
+})
+
+test('live tasks overlay can be dragged and remembers its position', async () => {
+  const key = 'dsh-tasks.live-panel.position'
+  dom.window.localStorage.removeItem(key)
+  const { container } = await renderOverlay()
+  const panel = container.querySelector('.dskt-live')
+  const head = container.querySelector('.dskt-live-head')
+  const dispatch = (type, x, y) => {
+    head.dispatchEvent(new dom.window.MouseEvent(type, {
+      bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y,
+    }))
+  }
+  await act(async () => { dispatch('pointerdown', 50, 50) })
+  await act(async () => { dispatch('pointermove', 250, 180) })
+  assert.equal(panel.style.left, '200px')
+  assert.equal(panel.style.top, '130px')
+  assert.equal(panel.getAttribute('data-dragging'), 'true')
+  await act(async () => { dispatch('pointerup', 250, 180) })
+  assert.equal(panel.getAttribute('data-dragging'), 'false')
+  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem(key)), { left: 200, top: 130 })
+  dom.window.localStorage.removeItem(key)
+})
+
+test('live tasks overlay matches the docked Session panel width', async () => {
+  const column = dom.window.document.createElement('div')
+  column.setAttribute('data-session-panel', 'docked')
+  column.getBoundingClientRect = () => ({ width: 420, right: dom.window.innerWidth - 24 })
+  dom.window.document.body.appendChild(column)
+  try {
+    const { container } = await renderOverlay()
+    const panel = container.querySelector('.dskt-live')
+    assert.ok(panel)
+    assert.equal(panel.style.width, '420px')
+    assert.equal(panel.style.right, '24px')
+  } finally {
+    column.remove()
+  }
+})
+
+test('live tasks overlay caps its width on mobile viewports', async () => {
+  const previousWidth = Object.getOwnPropertyDescriptor(dom.window, 'innerWidth')
+  Object.defineProperty(dom.window, 'innerWidth', { value: 390, configurable: true, writable: true })
+  const column = dom.window.document.createElement('div')
+  column.setAttribute('data-session-panel', 'docked')
+  column.getBoundingClientRect = () => ({ width: 360, right: dom.window.innerWidth - 8 })
+  dom.window.document.body.appendChild(column)
+  try {
+    const { container } = await renderOverlay()
+    const panel = container.querySelector('.dskt-live')
+    assert.ok(panel)
+    assert.equal(panel.style.width, '200px')
+  } finally {
+    column.remove()
+    if (previousWidth) Object.defineProperty(dom.window, 'innerWidth', previousWidth)
+  }
+})
+
+test('live tasks overlay shows on every page by default', async () => {
+  const pages = [
+    overlayPageProps({ hasSession: false }),
+    overlayPageProps({ hasSession: true }),
+    overlayPageProps({ panelId: 'plugins' }),
+    overlayPageProps({ panelId: 'tasks' }),
+  ]
+  for (const slotProps of pages) {
+    const { container } = await renderOverlay({ slotProps })
+    assert.ok(container.querySelector('.dskt-live'))
+  }
+})
+
+test('live tasks overlay honours the floatingPanel configuration', async () => {
+  const data = payload()
+  data.config = { floatingPanel: false }
+  const { container } = await renderOverlay({ data })
+  assert.equal(container.querySelector('.dskt-live'), null)
+  const enabledData = payload()
+  enabledData.config = { floatingPanel: true }
+  const second = await renderOverlay({ data: enabledData })
+  assert.ok(second.container.querySelector('.dskt-live'))
+})
+
+test('live tasks overlay follows per-page visibility configuration', async () => {
+  const data = payload()
+  data.config = {
+    floatingPanel: true,
+    floatingHome: false,
+    floatingConversation: false,
+    floatingPlugins: true,
+    floatingOther: false,
+  }
+  const hidden = [
+    overlayPageProps({ hasSession: false }),
+    overlayPageProps({ hasSession: true }),
+    overlayPageProps({ panelId: 'tasks' }),
+  ]
+  for (const slotProps of hidden) {
+    const { container } = await renderOverlay({ data, slotProps })
+    assert.equal(container.querySelector('.dskt-live'), null)
+  }
+  const shown = await renderOverlay({ data, slotProps: overlayPageProps({ panelId: 'plugins' }) })
+  assert.ok(shown.container.querySelector('.dskt-live'))
+})
+
+test('plugin row config page toggles the floating task panel', async () => {
+  const mutations = []
+  const form = {
+    state: { writable: true, value: { floatingPanel: true } },
+    mutate(ops) {
+      mutations.push(ops)
+      return Promise.resolve(true)
+    },
+  }
+  const { plugin } = setup({ fetchImpl: async () => ({ ok: true, json: async () => payload() }) })
+  const host = makeHost()
+  hosts.push(host)
+  plugin.apply(host.ctx)
+  const reg = host.registrations.find((r) => r.slot === 'plugins.row.config' && r.options.key === 'dsh-tasks#dsh-tasks')
+  assert.ok(reg, 'row configuration page registered')
+  const container = dom.window.document.createElement('div')
+  dom.window.document.body.appendChild(container)
+  const root = ReactDOMClient.createRoot(container)
+  mounted.push(root)
+  await act(async () => {
+    root.render(React.createElement(reg.component, { view: 'page', form }))
+  })
+  const checkboxes = [...container.querySelectorAll('.dskt-config-check')]
+  assert.equal(checkboxes.length, 6)
+  const checkbox = checkboxes[0]
+  assert.ok(checkbox)
+  assert.equal(checkbox.checked, true)
+  await act(async () => { checkbox.click() })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  await act(async () => { checkboxes[1].click() })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(mutations, [
+    [{ op: 'set', path: ['floatingPanel'], value: false }],
+    [{ op: 'set', path: ['floatingHome'], value: false }],
+  ])
+  const input = container.querySelector('.dskt-config-input')
+  assert.ok(input)
+  await act(async () => { setInputValue(input, '/notes/daily') })
+  const save = container.querySelector('.dskt-config-save')
+  assert.equal(save.disabled, false)
+  await act(async () => click(save))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(mutations.at(-1), [{ op: 'set', path: ['dailyDir'], value: '/notes/daily' }])
+})
+
+test('gear opens plugin configuration modal with dailyDir and saves it', async () => {
+  const mutations = []
+  let snapshot = {
+    status: 'ready',
+    writable: true,
+    revision: 0,
+    value: { dailyDir: '' },
+  }
+  const listeners = new Set()
+  const form = {
+    getSnapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    mutate: (ops) => {
+      mutations.push(ops)
+      const op = ops[0]
+      if (op && op.op === 'set' && op.path[0] === 'dailyDir') {
+        snapshot = {
+          ...snapshot,
+          revision: snapshot.revision + 1,
+          value: { ...snapshot.value, dailyDir: op.value },
+        }
+        for (const listener of listeners) listener()
+      }
+      return Promise.resolve(true)
+    },
+  }
+  let requestedId = null
+  const configForms = {
+    get(id) {
+      requestedId = id
+      return form
+    },
+    describe: () => ({ namespaces: [] }),
+  }
+  const { container } = await renderPanel({ configForms })
+  const gear = container.querySelector('.dskt-gear-btn')
+  assert.ok(gear)
+  await act(async () => click(gear))
+  assert.equal(requestedId, 'dsh-tasks')
+  const modal = container.querySelector('.dskt-config-modal')
+  assert.ok(modal)
+  assert.match(modal.textContent, /Record 输出目录/)
+  const input = modal.querySelector('.dskt-config-input')
+  assert.ok(input)
+  await act(async () => setInputValue(input, '/tmp/record'))
+  const save = modal.querySelector('.dskt-config-save')
+  assert.equal(save.disabled, false)
+  await act(async () => click(save))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(mutations.at(-1), [{ op: 'set', path: ['dailyDir'], value: '/tmp/record' }])
+  const close = modal.querySelector('button[aria-label="关闭"]')
+  assert.ok(close)
+  await act(async () => click(close))
+  assert.equal(container.querySelector('.dskt-config-modal'), null)
+})
+
+test('daily and floating switches save plugin configuration', async () => {
+  const posts = []
+  let config = {
+    floatingPanel: true,
+    floatingHome: true,
+    floatingConversation: true,
+    floatingPlugins: true,
+    floatingOther: true,
+    dailyAuto: true,
+  }
+  const data = payload()
+  data.config = { ...config }
+  const fetchImpl = async (url, init) => {
+    if (init && init.method === 'POST') {
+      const body = JSON.parse(init.body)
+      posts.push(body)
+      if (body.op === 'setConfig') config = { ...config, [body.key]: body.value }
+      return { ok: true, status: 200, json: async () => ({ ok: true, config }) }
+    }
+    return { ok: true, status: 200, json: async () => ({ ...data, config }) }
+  }
+  const { container } = await renderPanel({ data, fetchImpl })
+  let switches = [...container.querySelectorAll('.dskt-switch-input')]
+  assert.equal(switches.length, 2)
+  assert.equal(switches[0].checked, true)
+  assert.equal(switches[1].checked, true)
+  await act(async () => { switches[0].click() })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(posts, [{ op: 'setConfig', key: 'dailyAuto', value: false }])
+  switches = [...container.querySelectorAll('.dskt-switch-input')]
+  assert.equal(switches[0].checked, false)
+  await act(async () => { switches[1].click() })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(posts[1], { op: 'setConfig', key: 'floatingPanel', value: false })
+  assert.equal(container.querySelectorAll('.dskt-switch-input')[1].checked, false)
+})
+
+test('daily chart shows every date in the selected period and switches metrics', async () => {
+  const data = payload()
+  data.tasks = [{ ...data.tasks[0], latestUserPromptAt: Date.now() }]
+  const { container } = await renderPanel({ data })
+  const chart = container.querySelector('.dskt-chart')
+  assert.ok(chart)
+  assert.equal(chart.querySelectorAll('.dskt-chart-col').length, 24)
+
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[1]))
+  assert.equal(container.querySelectorAll('.dskt-chart-col').length, 7)
+
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[2]))
+  const now = new Date()
+  const monthDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  assert.equal(container.querySelectorAll('.dskt-chart-col').length, monthDays)
+
+  const tokensButton = container.querySelector('.dskt-chart-metric[data-metric="tokens"]')
+  assert.ok(tokensButton)
+  await act(async () => click(tokensButton))
+  assert.equal(tokensButton.getAttribute('data-active'), 'true')
+  assert.match(container.querySelector('.dskt-chart-total').textContent, /5\.5K/)
+  const durationButton = container.querySelector('.dskt-chart-metric[data-metric="duration"]')
+  await act(async () => click(durationButton))
+  assert.equal(durationButton.getAttribute('data-active'), 'true')
+  const bars = [...container.querySelectorAll('.dskt-chart-col')]
+  assert.ok(bars.some((bar) => bar.getAttribute('data-value') !== '0'))
+  const activeBar = bars.find((bar) => bar.getAttribute('data-value') !== '0')
+  await act(async () => {
+    activeBar.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }))
+  })
+  const tip = container.querySelector('.dskt-chart-tip')
+  assert.ok(tip)
+  assert.match(tip.textContent, /5\.5K/)
+  await act(async () => {
+    activeBar.dispatchEvent(new dom.window.MouseEvent('mouseout', {
+      bubbles: true,
+      relatedTarget: dom.window.document.body,
+    }))
+  })
+  assert.equal(container.querySelector('.dskt-chart-tip'), null)
+  await act(async () => click(activeBar))
+  assert.ok(container.querySelector('.dskt-chart-tip'))
+  await act(async () => click(activeBar))
+  assert.equal(container.querySelector('.dskt-chart-tip'), null)
+})
+
+test('conversation tasks view filters and summarizes the current session', async () => {
+  const data = payload()
+  const now = Date.now()
+  data.tasks.push({
+    ...data.tasks[0],
+    id: 'sess-1:1',
+    promptSeq: 1,
+    title: '补充任务',
+    status: 'idle',
+    live: false,
+    createdAt: now - 7300000,
+    updatedAt: now - 7000000,
+    latestUserPromptAt: now - 7300000,
+    usage: { input: 200, output: 100, cacheRead: 200, cacheWrite: 0, total: 500, calls: 2 },
+    calls: 2,
+    models: [{
+      provider: 'self', model: 'deepseek-v4.1-flash', calls: 2,
+      usage: { input: 200, output: 100, cacheRead: 200, cacheWrite: 0, total: 500, calls: 2 },
+    }],
+  })
+  const { container } = await renderSessionView({ data, sessionId: 'sess-1' })
+  assert.equal(container.querySelectorAll('.dskt-session-card').length, 6)
+  assert.equal(container.querySelectorAll('.dskt-session .dskt-task').length, 2)
+  assert.equal(container.querySelectorAll('.dskt-session .dskt-modelrow').length, 1)
+  const text = container.textContent
+  assert.match(text, /实现任务面板/)
+  assert.match(text, /补充任务/)
+  assert.doesNotMatch(text, /出错的任务|上月的旧任务/)
+  assert.match(text, /6\.0K/)
+  assert.match(text, /运行中 1 · 已完成 1/)
+  assert.match(text, /完成率 50%/)
+  assert.match(text, /模型生成速度/)
+  assert.ok(container.querySelector('.dskt-session .dskt-timeline'))
+  assert.match(container.querySelector('.dskt-session-section-head').textContent, /时间轴/)
+  assert.match(container.querySelector('.dskt-session .dskt-hourmeta').textContent, /时长/)
+})
+
+test('conversation tasks view includes descendant subagent tasks', async () => {
+  const data = payload()
+  const now = Date.now()
+  const parent = { ...data.tasks[0], status: 'idle', live: false, latestUserPromptAt: now - 60000 }
+  const sub = {
+    ...data.tasks[0],
+    id: 'sess-sub:1',
+    sessionId: 'sess-sub',
+    parentSession: 'sess-1',
+    isSubagent: true,
+    origin: 'subagent',
+    title: 'Agent lead sent a message: ',
+    prompt: 'Agent lead sent a message: \n检查 SSH 配置',
+    promptFull: 'Agent lead sent a message: \n检查 SSH 配置',
+    status: 'running',
+    live: true,
+    latestUserPromptAt: now - 30000,
+    usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 300, calls: 1 },
+    calls: 1,
+  }
+  const grandchild = {
+    ...sub,
+    id: 'sess-grand:1',
+    sessionId: 'sess-grand',
+    parentSession: 'sess-sub',
+    title: 'Agent lead sent a message:  · #2',
+    prompt: 'Agent lead sent a message: \n汇总子代理结果',
+    promptFull: 'Agent lead sent a message: \n汇总子代理结果',
+    status: 'idle',
+    live: false,
+    latestUserPromptAt: now - 20000,
+    usage: { input: 80, output: 20, cacheRead: 0, cacheWrite: 0, total: 200, calls: 1 },
+  }
+  data.tasks = [parent, data.tasks[1], data.tasks[2], sub, grandchild]
+  const { container } = await renderSessionView({ data, sessionId: 'sess-1' })
+  assert.equal(container.querySelectorAll('.dskt-session .dskt-task').length, 3)
+  const text = container.textContent
+  assert.match(text, /检查 SSH 配置/)
+  assert.match(text, /汇总子代理结果/)
+  assert.doesNotMatch(text, /Agent lead sent a message:/)
+  assert.match(text, /子代理/)
+  const strip = container.querySelector('.dskt-session-subagents')
+  assert.ok(strip)
+  assert.match(strip.textContent, /2 个任务/)
+  assert.match(strip.textContent, /2 个会话/)
+  assert.match(strip.textContent, /500 tokens/)
+})
+
 test('status filter defaults to Running and manual choices survive a poll', async (t) => {
   const timer = t.mock.method(globalThis, 'setInterval', () => 1)
   const { container, state } = await renderPanel()
@@ -976,7 +1532,7 @@ test('tasks without a user prompt sort after prompted tasks', async () => {
 test('polling pauses for hidden documents and offscreen panels and resumes once', async (t) => {
   let notify, requests = 0
   const timers = new Set()
-  t.mock.method(globalThis, 'setInterval', (fn, ms) => { if (ms === 10000) timers.add(fn); return fn })
+  t.mock.method(globalThis, 'setInterval', (fn, ms) => { if (ms === 5000) timers.add(fn); return fn })
   t.mock.method(globalThis, 'clearInterval', (fn) => timers.delete(fn))
   window.IntersectionObserver = class {
     constructor(callback) { notify = (visible) => callback([{ isIntersecting: visible }]) }

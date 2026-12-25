@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Tasks",
-    "description": "Browse prompt turns by day and hour; search or filter by status and period (Today / This week / This month / All) and review token and model usage. Live model token speed directly sums the real-time rates of all currently running sessions by model (stopped or ended sessions excluded); other token figures are cumulative. A brief +/- delta appears only on the overview's total task count and total token count. Updates every 1s while a task is running and every 10s when idle."
+    "description": "Browse prompt turns by day and hour; search or filter by status and period (Today / This week / This month / All) and review token and model usage. Live model token speed directly sums the real-time rates of all currently running sessions by model (stopped or ended sessions excluded); other token figures are cumulative. A brief +/- delta appears only on the overview's total task count and total token count. Updates every 1s while a task is running and every 5s when idle. A floating panel on every page shows running and approval tasks with inline approval; its master switch and per-page visibility can be configured in this plugin. A daily Markdown work log is written under $DSH_HOME/daily-tasks/YYYY/MM/YYYY-MM-DD.md and can be refreshed from the Tasks toolbar."
   }
 }

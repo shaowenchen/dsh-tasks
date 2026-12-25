@@ -1,0 +1,79 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  buildDailyMarkdown, dailyReportPath, isValidDateKey, localDateKey, tasksForDate, todayDateKey, writeDailyMarkdown,
+} from '../lib/daily.js'
+
+const localTime = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime()
+
+function sampleTasks() {
+  return [
+    {
+      id: 's1:1', sessionId: 's1', title: '修复登录问题', cwd: '/repo/app', prompt: '修复登录问题', status: 'idle',
+      latestUserPromptAt: localTime(25, 9, 30), createdAt: localTime(25, 9, 30),
+      note: '记得复查', lastAnswer: '已修复并补充测试', isSubagent: false,
+      usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 2, total: 20 },
+      models: [{ provider: 'self', model: 'deepseek-v4.1-flash', calls: 2, usage: { total: 20 } }],
+      todo: { total: 2, completed: 1, inProgress: 0, pending: 1, items: [
+        { content: '排查原因', status: 'completed' }, { content: '补测试', status: 'pending' },
+      ] },
+    },
+    {
+      id: 's2:1', sessionId: 's2', title: '写周报', cwd: '/repo/docs', prompt: '写周报', status: 'error',
+      latestUserPromptAt: localTime(25, 14), createdAt: localTime(25, 14),
+      note: null, lastAnswer: null, isSubagent: true,
+      usage: { input: 20, output: 10, cacheRead: 0, cacheWrite: 0, total: 30 },
+      models: [{ provider: 'codeplan', model: 'azure/gpt-6.3-astra', calls: 1, usage: { total: 30 } }],
+      todo: null,
+    },
+    {
+      id: 's3:1', sessionId: 's3', title: '昨天的任务', cwd: '/repo/app', prompt: '昨天的任务', status: 'idle',
+      latestUserPromptAt: localTime(24, 10), createdAt: localTime(24, 10),
+      usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, total: 2 },
+      models: [],
+    },
+  ]
+}
+
+test('daily Markdown groups one local day by project and records work details', () => {
+  const markdown = buildDailyMarkdown(sampleTasks(), '2026-12-25', { now: new Date(2026, 11, 25, 20, 5) })
+  assert.match(markdown, /^# 2026-12-25 工作记录/)
+  assert.match(markdown, /- 任务数：2/)
+  assert.match(markdown, /- 会话数：2/)
+  assert.match(markdown, /- 状态：已完成 1、出错 1/)
+  assert.match(markdown, /- Tokens：50（输入 30 \/ 输出 15 \/ 缓存 5）/)
+  assert.match(markdown, /### \/repo\/app/)
+  assert.match(markdown, /#### 09:30 · 修复登录问题/)
+  assert.match(markdown, /- 备注：记得复查/)
+  assert.match(markdown, /- 结果：已修复并补充测试/)
+  assert.match(markdown, /- 待办：补测试/)
+  assert.match(markdown, /- 来源：子代理任务/)
+  assert.match(markdown, /#### 14:00 · 写周报/)
+  assert.doesNotMatch(markdown, /昨天的任务/)
+  assert.ok(markdown.indexOf('### /repo/app') < markdown.indexOf('### /repo/docs'))
+  assert.ok(markdown.endsWith('\n'))
+})
+
+test('daily date helpers and report files use a local year/month/day tree', async () => {
+  const timestamp = localTime(25, 9)
+  assert.equal(localDateKey(timestamp), '2026-12-25')
+  assert.equal(todayDateKey(new Date(timestamp)), '2026-12-25')
+  assert.equal(isValidDateKey('2026-12-25'), true)
+  assert.equal(isValidDateKey('2026-02-30'), false)
+  assert.equal(isValidDateKey('2026/12/25'), false)
+  assert.equal(tasksForDate(sampleTasks(), '2026-12-25').length, 2)
+
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-daily-'))
+  const markdown = buildDailyMarkdown(sampleTasks(), '2026-12-25')
+  const first = await writeDailyMarkdown(root, '2026-12-25', markdown)
+  assert.equal(first.written, true)
+  assert.equal(first.path, dailyReportPath(root, '2026-12-25'))
+  assert.equal(first.path, join(root, '2026', '12', '2026-12-25.md'))
+  assert.equal(await readFile(first.path, 'utf8'), markdown)
+  const second = await writeDailyMarkdown(root, '2026-12-25', markdown)
+  assert.equal(second.written, false)
+  assert.equal(second.path, first.path)
+})

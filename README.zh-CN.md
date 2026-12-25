@@ -42,7 +42,7 @@ dsh plugin --profile web remove dsh-tasks
 
 ## 配置
 
-在 DeepSeek Harness Web UI 中打开 **Plugins → Tasks → 配置**（Tasks 行的配置页）。该插件行提供 5 个实时生效的布尔字段，默认全部开启：
+在 DeepSeek Harness Web UI 中打开 **Plugins → Tasks → 配置**（Tasks 行的配置页），或点击 Tasks 工具栏中的齿轮按钮，在弹窗中打开同一份配置。该插件行提供 6 个实时生效的布尔字段（默认全部开启）以及可选的 `dailyDir` 字符串：
 
 | 字段 | 默认值 | 作用 |
 |---|---|---|
@@ -51,8 +51,24 @@ dsh plugin --profile web remove dsh-tasks
 | `floatingConversation` | `true` | 在打开会话时显示悬浮面板 |
 | `floatingPlugins` | `true` | 在 Plugins 页面显示悬浮面板 |
 | `floatingOther` | `true` | 在其他页面显示悬浮面板（Tasks、Automation tasks、Files 等） |
+| `dailyAuto` | `true` | 自动更新当天的 Markdown 工作记录 |
+| `dailyDir` | `""` | Record 每日 Markdown 文件目录；留空使用 `$DSH_HOME/daily-tasks`（支持绝对路径、`~/` 路径，或相对 DSH_HOME 的路径） |
 
 修改会立即保存，并在下一次轮询时生效。悬浮面板也可以通过标题栏拖动；位置保存在浏览器的本地存储中。
+
+Tasks 面板工具栏还提供两个快捷开关：`dailyAuto`（**Record**）和 `floatingPanel`（**悬浮面板**）。
+
+## 每日工作记录
+
+Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `<dailyDir>/YYYY/MM/YYYY-MM-DD.md`。`dailyDir` 默认为 `$DSH_HOME/daily-tasks`，因此默认路径是 `$DSH_HOME/daily-tasks/YYYY/MM/YYYY-MM-DD.md`；`$DSH_TASKS_DAILY_DIR` 的优先级高于配置项和默认值。每天的文件包含概览（任务数、会话数、状态、Tokens 和模型），以及按项目工作目录分组、按时间排序的任务。每项任务记录时间、标题、状态、Prompt、已保存的备注、最近结果、未完成的待办、Tokens 和模型。
+
+- 启用 `dailyAuto`（默认开启）时，在请求任务快照的过程中（例如 Tasks 面板或悬浮面板轮询时），当天的文件最多每 30 秒根据任务数据刷新一次。只有内容发生变化时才会写入文件。
+- Tasks 面板工具栏的 **Record** 开关用于打开或关闭 `dailyAuto`；打开后下一次任务快照会刷新当天的文件。旁边的 **悬浮面板** 开关用于切换悬浮面板总开关。
+- CLI：`dsh-tasks daily [--date YYYY-MM-DD] [--json]`
+- HTTP API：`POST /api/dsh.tasks`，body 为 `{ "op": "writeDaily", "date": "YYYY-MM-DD" }`（日期可选，默认为今天）。
+- Agent 工具：`task_manage` 的 `writeDaily` 动作接受可选的 `date`。
+
+生成的文件在内容变化时会被替换；如果手动编辑生成的文件，下一次更新时会覆盖这些修改。
 
 ## 界面
 
@@ -66,9 +82,21 @@ dsh plugin --profile web remove dsh-tasks
 
 标题栏只显示标题，没有名言或副标题。任务数、运行中数量和“每次对话是一个任务”的说明不再显示。
 
+### 每日趋势柱状图
+
+工具栏上方有一张柱状图，按所选时段的时间粒度显示柱子：今天为 24 小时，本周为全部 7 天，本月为当月每个日历日，全部为从最早任务到今天的每一天。纵轴刻度显示当前指标的最大值和中点。可通过分段按钮在 **任务**、**Tokens**、**时长** 和 **调用** 之间切换。与概览一样，图表跟随所选时段和搜索条件，但不受状态筛选影响。时长是每个任务 `updatedAt − createdAt` 的总和（从 Prompt 时间到最后一次记录的活动）。悬停柱子可查看准确日期或小时和全部四项数值；触屏设备点击柱子可打开同样的提示，再次点击或点击图表外区域可关闭。
+
+### 移动端布局
+
+窄屏下 Tasks 主面板会把概览卡片改为纵向排列，图表指标按钮变为占满整行的分段控件，工具栏改成整行布局，并压缩时间线、任务卡片和定时任务区域。会话内 Tasks 视图在手机上收起为单列，同时压缩统计卡片、模型行和时间线；配置弹窗和悬浮面板也使用更紧凑的移动端间距和全宽输入框。
+
+### 会话内的 Tasks 视图
+
+每个会话在 Chat 和 Trajectory 视图旁都有一个 **Tasks** 视图。它列出属于当前会话及其子代理后代会话（沿每个任务的 `parentSession` 链）的 Prompt 任务，并用六张卡片汇总：任务数（含完成率和状态分布条）、Tokens（总量以及输入/输出/缓存和缓存占比）、时长（总计、平均、活动跨度和最长任务）、模型生成速度（平均与实时，含模型数量和调用次数）、每任务平均（每任务、每轮和每调用的 token 数），以及工具与轮次（工具调用、轮次、步骤、平均每任务工具数和未完成待办）。卡片下方的模型区会列出每个模型的 token 占比条、token 总量、调用次数和平均输出速度。存在子代理任务时，还会显示一条子代理汇总，包含任务数、Tokens、时长和会话数。模型区下方的时间轴按本地日期和小时分组展示任务；每一天和每个小时段的标题显示任务数、Tokens 和时长，每项任务都是完整任务卡片，在该会话有待审批请求时也支持内联审批。时间轴标题还会汇总活动天数、活动小时段数和任务数。子代理任务卡会去掉 `Agent lead sent a message:` 前缀，把第一行有意义的任务内容作为标题和 Prompt 展示。
+
 ### 实时任务悬浮面板
 
-紧凑面板默认悬浮在**每个页面**的右下角，可通过标题栏拖动到任意位置（位置保存在浏览器中，并限制在视口内）。它只列出状态为 `running` 或 `approval` 的任务，不受 Tasks 主面板的时段、搜索和状态筛选影响。待审批任务带有同样的内联 **拒绝** / **允许** 按钮，因此无需离开当前页面即可审批；面板始终展开，保证这些按钮始终可用（窄屏下会变宽并使用接近整个视口的高度），并且通过 Portal 渲染在全屏右侧面板之上，确保审批按钮可点击。面板在有活动任务时每秒轮询，否则每 5 秒轮询一次。插件行配置提供总开关（`floatingPanel`）和按页面的可见性开关：`floatingHome`（首页 / 未打开会话）、`floatingConversation`（已打开会话）、`floatingPlugins`（插件页面）和 `floatingOther`（Tasks、Automation tasks、Files 等其他页面）。这些开关默认全部开启。
+紧凑面板默认悬浮在**每个页面**的右下角，可通过标题栏拖动到任意位置（位置保存在浏览器中，并限制在视口内）。当 Session 面板（包含 Environment 区块的面板）可见时，面板默认采用该面板的宽度并对齐其右边缘；否则桌面端宽 260px，窄屏使用更紧凑的 200px 宽度（内边距、字号和审批按钮同步缩小）。它只列出状态为 `running` 或 `approval` 的任务，不受 Tasks 主面板的时段、搜索和状态筛选影响。待审批任务带有同样的内联 **拒绝** / **允许** 按钮，因此无需离开当前页面即可审批。面板可通过标题栏收起：收起后运行中的任务会隐藏，但待审批任务及其按钮仍保持可见。面板通过 Portal 渲染在全屏右侧面板之上，确保审批按钮可点击。面板在有活动任务时每秒轮询，否则每 5 秒轮询一次。插件行配置提供总开关（`floatingPanel`）和按页面的可见性开关：`floatingHome`（首页 / 未打开会话）、`floatingConversation`（已打开会话）、`floatingPlugins`（插件页面）和 `floatingOther`（Tasks、Automation tasks、Files 等其他页面）。这些开关默认全部开启。
 
 ### 时间线
 
@@ -124,10 +152,11 @@ dsh plugin --profile web remove dsh-tasks
 Host 会注册面向模型的 `task_manage` 工具。note 操作仍可通过该工具和 HTTP API 使用；Tasks UI 不展示或编辑 note。
 
 ```
-action: list | note | refresh
+action: list | note | refresh | writeDaily
   list      可选：period week|month|all、status、limit
   note:     id、note
   refresh:  强制重新扫描会话日志
+  writeDaily: 可选 date YYYY-MM-DD
 ```
 
 ## CLI（离线）
@@ -139,16 +168,17 @@ dsh-tasks list --period current|week|month|all [--status s] [--json]
 dsh-tasks show <session-id>:<user-message-seq>
 dsh-tasks stats --period month --json
 dsh-tasks note <session-id>:<user-message-seq> "follow up"
+dsh-tasks daily [--date YYYY-MM-DD] [--json]
 ```
 
-数据目录为 `$DSH_HOME`（默认 `~/.dsh`）；可用 `$DSH_TASKS_SESSIONS` 和 `$DSH_TASKS_STORE` 覆盖。
+数据目录为 `$DSH_HOME`（默认 `~/.dsh`）；可用 `$DSH_TASKS_SESSIONS` 覆盖会话目录、用 `$DSH_TASKS_STORE` 覆盖备注存储、用 `$DSH_TASKS_DAILY_DIR` 覆盖每日记录根目录。
 
 ## HTTP API
 
 Host 在 `/api` 通道上注册一个需要认证的精确 Fetch 路由：
 
 - `GET /api/dsh.tasks`（加 `?refresh=1` 强制重新扫描）—— 返回 `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
-- `POST /api/dsh.tasks` —— body 为 `{ op: "setNote", id, note }` 或 `{ op: "refresh" }`；返回刷新后的 payload，并附带 `updated`
+- `POST /api/dsh.tasks` —— body 为 `{ op: "setNote", id, note }`、`{ op: "refresh" }`、`{ op: "writeDaily", date? }` 或 `{ op: "setConfig", key, value }`；setNote 返回刷新后的 payload 并附带 `updated`，writeDaily 返回 `{ ok, daily: { date, path, tasks, written } }`，setConfig 返回 `{ ok, config }`
 
 Notes 保存在 `dsh_tasks_plugin` 存储域（`$DSH_HOME/storages/dsh_tasks_plugin.json`）中，按会话 id 存储，因此同一会话内的所有 Prompt 任务共享同一条 note；如果存在旧版元数据字段，会保持原样不动。
 
@@ -159,6 +189,7 @@ Notes 保存在 `dsh_tasks_plugin` 存储域（`$DSH_HOME/storages/dsh_tasks_plu
 | `lib/index.js` | Host 插件：Prompt 任务折叠、存储域、`/api/dsh.tasks`、`task_manage` 工具 |
 | `lib/client.js` | 浏览器端：侧边栏入口 + Tasks 主面板（`window.__ModuleLoader__` factory） |
 | `lib/core.js` | Host 与 CLI 共用的纯折叠/读取辅助函数 |
+| `lib/daily.js` | 每日工作记录的 Markdown 生成器和年/月/日文件写入器 |
 | `bin/dsh-tasks.js` | 独立 CLI |
 | `cordis.patch.yml` | 插入 Host 行的 Bundle patch |
 | `locale/{zh,en}.json` | 插件管理器标题和描述 |

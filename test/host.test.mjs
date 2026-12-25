@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { apply, periodStart } from '../lib/index.js'
+import { localDateKey } from '../lib/daily.js'
 
 function makeMockCtx({ persistence, sessions, agents, schedule, storageFacility } = {}) {
   const services = {
@@ -176,7 +177,7 @@ test('host plugin serves GET snapshot, notes and tool through /api/dsh.tasks', a
 
   // Tool: note/list; retired actions are no longer in the schema.
   const tool = tools.get('task_manage')
-  assert.deepEqual(tool.parameters.properties.action.enum, ['list', 'note', 'refresh'])
+  assert.deepEqual(tool.parameters.properties.action.enum, ['list', 'note', 'refresh', 'writeDaily'])
   assert.equal('tag' in tool.parameters.properties, false)
   assert.equal('tags' in tool.parameters.properties, false)
   const listed = await tool.execute({ action: 'list', period: 'week' })
@@ -322,4 +323,174 @@ test('host stats aggregate timed model speed and omit unknown timing', async () 
   assert.equal(codeplan.tokensPerSecond, null)
   assert.equal(payload.tasks[0].models.find((m) => m.provider === 'self').tokensPerSecond, 100)
   assert.equal(payload.tasks[0].models.find((m) => m.provider === 'codeplan').tokensPerSecond, null)
+})
+
+test('host snapshot exposes the live floating panel configuration', async () => {
+  let enabled = true
+  const { ctx, routes } = makeMockCtx({
+    persistence: { async list() { return [] } },
+    storageFacility: makeStoreFacility(),
+  })
+  apply(ctx, { floatingPanel: { get: () => enabled }, floatingHome: { get: () => false } })
+  let payload = await (await routes[0].fetch(new Request('http://local/api/dsh.tasks'))).json()
+  assert.equal(payload.config.floatingPanel, true)
+  assert.equal(payload.config.floatingHome, false)
+  assert.equal(payload.config.floatingConversation, true)
+  assert.equal(payload.config.floatingPlugins, true)
+  assert.equal(payload.config.floatingOther, true)
+  assert.equal(payload.config.dailyAuto, true)
+  enabled = false
+  payload = await (await routes[0].fetch(new Request('http://local/api/dsh.tasks?refresh=1'))).json()
+  assert.equal(payload.config.floatingPanel, false)
+})
+
+test('host writes daily Markdown reports through the API and tool', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-daily-'))
+  const dailyDir = join(root, 'daily')
+  const previous = process.env.DSH_TASKS_DAILY_DIR
+  process.env.DSH_TASKS_DAILY_DIR = dailyDir
+  try {
+    const now = Date.now()
+    const path = await writeLog(root, 'session-daily', baseEvents(now))
+    const snapshots = [{
+      header: { id: 'session-daily', createdAt: now, cwd: '/repo' },
+      revision: 'r1',
+      location: { kind: 'jsonl', path },
+    }]
+    const { ctx, routes, tools } = makeMockCtx({
+      persistence: { async list() { return snapshots } },
+      storageFacility: makeStoreFacility(),
+    })
+    apply(ctx)
+    const route = routes[0]
+    const response = await route.fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'writeDaily' }),
+    }))
+    assert.equal(response.status, 200)
+    const json = await response.json()
+    assert.equal(json.ok, true)
+    assert.equal(json.daily.tasks, 1)
+    assert.equal(json.daily.date, localDateKey(now))
+    assert.ok(json.daily.path.startsWith(dailyDir))
+    const content = await readFile(json.daily.path, 'utf8')
+    assert.match(content, /# \d{4}-\d{2}-\d{2} 工作记录/)
+    assert.match(content, /任务一/)
+    assert.match(content, /做一个任务/)
+
+    const tool = tools.get('task_manage')
+    assert.ok(tool.parameters.properties.action.enum.includes('writeDaily'))
+    const toolResult = await tool.execute({ action: 'writeDaily', date: json.daily.date })
+    assert.equal(toolResult.ok, true)
+    assert.equal(toolResult.tasks, 1)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
+    else process.env.DSH_TASKS_DAILY_DIR = previous
+  }
+})
+
+test('host auto-updates today\'s daily report when dailyAuto is enabled', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-daily-auto-'))
+  const dailyDir = join(root, 'daily')
+  const previous = process.env.DSH_TASKS_DAILY_DIR
+  process.env.DSH_TASKS_DAILY_DIR = dailyDir
+  try {
+    const now = Date.now()
+    const path = await writeLog(root, 'session-daily-auto', baseEvents(now))
+    const snapshots = [{
+      header: { id: 'session-daily-auto', createdAt: now, cwd: '/repo' },
+      revision: 'r1',
+      location: { kind: 'jsonl', path },
+    }]
+    const { ctx, routes } = makeMockCtx({
+      persistence: { async list() { return snapshots } },
+      storageFacility: makeStoreFacility(),
+    })
+    apply(ctx, { dailyAuto: { get: () => true } })
+    const payload = await (await routes[0].fetch(new Request('http://local/api/dsh.tasks'))).json()
+    assert.equal(payload.ok, true)
+    const date = localDateKey(now)
+    const reportPath = join(dailyDir, date.slice(0, 4), date.slice(5, 7), `${date}.md`)
+    const content = await readFile(reportPath, 'utf8')
+    assert.match(content, /任务一/)
+    assert.match(content, /做一个任务/)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
+    else process.env.DSH_TASKS_DAILY_DIR = previous
+  }
+})
+
+test('host updates boolean plugin configuration through setConfig', async () => {
+  const { ctx, routes, services } = makeMockCtx({
+    persistence: { async list() { return [] } },
+    storageFacility: makeStoreFacility(),
+  })
+  const saved = []
+  ctx.fiber = { entry: { id: 'dsh-tasks' } }
+  services.configEditor = {
+    async edit(entry, change) {
+      saved.push({ entry, config: change({ floatingPanel: true, dailyAuto: true }, {}) })
+    },
+  }
+  apply(ctx, {
+    floatingPanel: { get: () => true },
+    dailyAuto: { get: () => true },
+  })
+  const route = routes[0]
+  const response = await route.fetch(new Request('http://local/api/dsh.tasks', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ op: 'setConfig', key: 'floatingPanel', value: false }),
+  }))
+  assert.equal(response.status, 200)
+  const json = await response.json()
+  assert.equal(json.ok, true)
+  assert.equal(json.config.floatingPanel, false)
+  assert.equal(json.config.dailyAuto, true)
+  assert.deepEqual(saved, [{ entry: { id: 'dsh-tasks' }, config: { floatingPanel: false, dailyAuto: true } }])
+
+  const badKey = await route.fetch(new Request('http://local/api/dsh.tasks', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ op: 'setConfig', key: 'nope', value: false }),
+  }))
+  assert.equal(badKey.status, 400)
+  const badValue = await route.fetch(new Request('http://local/api/dsh.tasks', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ op: 'setConfig', key: 'dailyAuto', value: 'no' }),
+  }))
+  assert.equal(badValue.status, 400)
+})
+
+test('host writes daily reports to the configured dailyDir', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-dailydir-'))
+  const dailyDir = join(root, 'configured-reports')
+  const previous = process.env.DSH_TASKS_DAILY_DIR
+  delete process.env.DSH_TASKS_DAILY_DIR
+  try {
+    const now = Date.now()
+    const path = await writeLog(root, 'session-dir', baseEvents(now))
+    const snapshots = [{
+      header: { id: 'session-dir', createdAt: now, cwd: '/repo' },
+      revision: 'r1',
+      location: { kind: 'jsonl', path },
+    }]
+    const { ctx, routes } = makeMockCtx({
+      persistence: { async list() { return snapshots } },
+      storageFacility: makeStoreFacility(),
+    })
+    apply(ctx, { dailyDir: { get: () => dailyDir } })
+    const response = await routes[0].fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'writeDaily' }),
+    }))
+    const json = await response.json()
+    assert.equal(json.ok, true)
+    assert.ok(json.daily.path.startsWith(dailyDir))
+    assert.match(await readFile(json.daily.path, 'utf8'), /任务一/)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
+    else process.env.DSH_TASKS_DAILY_DIR = previous
+  }
 })

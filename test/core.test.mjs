@@ -335,6 +335,33 @@ test('running and live flags plus error/cancelled/interrupted statuses', () => {
   assert.equal(deriveStatus(s), STATUS.INTERRUPTED)
 })
 
+test('a pending approval has its own status until it is decided', () => {
+  const s = createSummary({ id: 's-approval', createdAt: 1 })
+  foldEvents(s, [
+    userEvent(0, '需要审批的任务', 1000),
+    turnStart(1, 1, 1001),
+    { type: 'approval/asked', seq: 2, time: 1002, data: { id: 'a1', toolName: 'bash' } },
+  ])
+  assert.equal(deriveStatus(s, { running: true }), STATUS.APPROVAL)
+  assert.equal(deriveStatus(s, { live: true }), STATUS.APPROVAL)
+  assert.equal(deriveStatus(s), STATUS.INTERRUPTED)
+  assert.equal(buildPromptTasks(s, { running: true, live: true })[0].status, STATUS.APPROVAL)
+  assert.equal(buildPromptTasks(s, { running: true, live: true })[0].live, true)
+
+  // A second concurrent ask keeps the status until every ask is decided.
+  foldEvent(s, { type: 'approval/asked', seq: 3, time: 1003, data: { id: 'a2', toolName: 'write' } })
+  foldEvent(s, { type: 'approval/decided', seq: 4, time: 1004, data: { id: 'a1', outcome: 'allowed-once' } })
+  assert.equal(deriveStatus(s, { running: true }), STATUS.APPROVAL)
+  foldEvent(s, { type: 'approval/decided', seq: 5, time: 1005, data: { id: 'a2', outcome: 'rejected' } })
+  assert.equal(deriveStatus(s, { running: true }), STATUS.RUNNING)
+
+  // Ending the turn clears any pending ask left in the log.
+  foldEvent(s, { type: 'approval/asked', seq: 6, time: 1006, data: { id: 'a3', toolName: 'bash' } })
+  assert.equal(deriveStatus(s, { running: true }), STATUS.APPROVAL)
+  foldEvent(s, turnEnd(7, 1, 'completed', 1007))
+  assert.equal(deriveStatus(s), STATUS.IDLE)
+})
+
 test('blank sessions derive blank and are isBlank', () => {
   const s = createSummary({ id: 'blank', createdAt: 5 })
   assert.equal(isBlank(s), true)

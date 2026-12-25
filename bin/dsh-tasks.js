@@ -9,6 +9,7 @@
  *   dsh-tasks show <id> [--json]
  *   dsh-tasks stats [--period <p>] [--json]
  *   dsh-tasks note <id> <text...>
+ *   dsh-tasks daily [--date YYYY-MM-DD] [--json]
  *
  * Data home: $DSH_HOME (default ~/.dsh). Override the sessions root with
  * $DSH_TASKS_SESSIONS and the storage file with $DSH_TASKS_STORE.
@@ -22,6 +23,9 @@ import { dirname, join } from 'node:path'
 import {
   buildPromptTasks, compareTasksByLatestPrompt, scanSessionRoot,
 } from '../lib/core.js'
+import {
+  buildDailyMarkdown, isValidDateKey, tasksForDate, todayDateKey, writeDailyMarkdown,
+} from '../lib/daily.js'
 
 function dshHome() {
   const env = process.env.DSH_HOME
@@ -34,6 +38,10 @@ function sessionsRoot() {
 
 function storePath() {
   return process.env.DSH_TASKS_STORE || join(dshHome(), 'storages', 'dsh_tasks_plugin.json')
+}
+
+function dailyRoot() {
+  return process.env.DSH_TASKS_DAILY_DIR || join(dshHome(), 'daily-tasks')
 }
 
 function loadStore() {
@@ -123,9 +131,11 @@ function parseOptions(argv) {
     else if (arg === '--period' || arg === '-p') options.period = argv[++i]
     else if (arg === '--status' || arg === '-s') options.status = argv[++i]
     else if (arg === '--limit' || arg === '-n') options.limit = Number(argv[++i])
+    else if (arg === '--date' || arg === '-d') options.date = argv[++i]
     else if (arg === '--help' || arg === '-h') options.help = true
     else if (arg.startsWith('--period=')) options.period = arg.slice(9)
     else if (arg.startsWith('--status=')) options.status = arg.slice(9)
+    else if (arg.startsWith('--date=')) options.date = arg.slice(7)
     else options._.push(arg)
   }
   return options
@@ -140,6 +150,7 @@ function usage() {
     '  show <id> [--json]',
     '  stats [--period <p>] [--json]',
     '  note <id> <text...>',
+    '  daily [--date YYYY-MM-DD] [--json]',
     '  sessions-root        print the sessions directory in use',
     '',
   ].join('\n'))
@@ -252,6 +263,23 @@ async function main() {
     store.tables.metas[id] = { ...current, note: note || null, updatedAt: new Date().toISOString() }
     saveStore(store)
     process.stdout.write(`${id}: note ${JSON.stringify(note || null)}\n`)
+    return
+  }
+  if (command === 'daily') {
+    const date = options.date || todayDateKey()
+    if (!isValidDateKey(date)) {
+      process.stderr.write(`invalid date: ${date} (expected YYYY-MM-DD)\n`)
+      process.exitCode = 1
+      return
+    }
+    const markdown = buildDailyMarkdown(tasks, date, { now: new Date() })
+    const { path, written } = await writeDailyMarkdown(dailyRoot(), date, markdown)
+    const count = tasksForDate(tasks, date).length
+    if (options.json) {
+      process.stdout.write(`${JSON.stringify({ ok: true, date, path, tasks: count, written }, null, 2)}\n`)
+      return
+    }
+    process.stdout.write(`${written ? 'Wrote' : 'Up to date'}: ${path} (${count} tasks)\n`)
     return
   }
   process.stderr.write(`unknown command: ${command}\n`)
