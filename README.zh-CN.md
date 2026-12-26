@@ -4,6 +4,14 @@
 
 在 DeepSeek Harness 侧边栏打开 **Tasks**，按天和小时浏览用户 Prompt 时间线。每个用户 Prompt 轮次就是一项任务。支持搜索、按时间段或状态筛选，以及查看详情。
 
+## 截图
+
+![dsh-tasks 面板](docs/images/dsh-tasks-plugin.png)
+
+![dsh-tasks 会话视图](docs/images/dsh-tasks-session.png)
+
+![dsh-tasks 提示信息](docs/images/dsh-tasks-tooltip.png)
+
 ## 安装
 
 从 GitHub 安装最新版本（默认 `master` 分支）；无需 npm registry 或 npm 账号：
@@ -42,7 +50,7 @@ dsh plugin --profile web remove dsh-tasks
 
 ## 配置
 
-在 DeepSeek Harness Web UI 中打开 **Plugins → Tasks → 配置**（Tasks 行的配置页），或点击 Tasks 工具栏中的齿轮按钮，在弹窗中打开同一份配置。该插件行提供 6 个实时生效的布尔字段（默认全部开启）以及可选的 `dailyDir` 字符串：
+在 DeepSeek Harness Web UI 中打开 **Plugins → Tasks → 配置**（Tasks 行的配置页），或点击 Tasks 工具栏中的齿轮按钮，在弹窗中打开同一份配置。该插件行提供 6 个实时生效的布尔字段（悬浮面板相关字段默认开启；`autoApprove` 默认关闭）以及可选的 `dailyDir` 字符串：
 
 | 字段 | 默认值 | 作用 |
 |---|---|---|
@@ -51,24 +59,28 @@ dsh plugin --profile web remove dsh-tasks
 | `floatingConversation` | `true` | 在打开会话时显示悬浮面板 |
 | `floatingPlugins` | `true` | 在 Plugins 页面显示悬浮面板 |
 | `floatingOther` | `true` | 在其他页面显示悬浮面板（Tasks、Automation tasks、Files 等） |
-| `dailyAuto` | `true` | 自动更新当天的 Markdown 工作记录 |
-| `dailyDir` | `""` | Record 每日 Markdown 文件目录；留空使用 `$DSH_HOME/daily-tasks`（支持绝对路径、`~/` 路径，或相对 DSH_HOME 的路径） |
+| `autoApprove` | `false` | 由 Host 自动审批：无需浏览器页面，直接按 **允许一次** 处理待审批请求 |
+| `dailyDir` | `""` | Record 每日 Markdown 文件目录；留空使用 `$DSH_HOME/tasks-daily`（支持绝对路径、`~/` 路径，或相对 DSH_HOME 的路径） |
 
 修改会立即保存，并在下一次轮询时生效。悬浮面板也可以通过标题栏拖动；位置保存在浏览器的本地存储中。
 
-Tasks 面板工具栏还提供两个快捷开关：`dailyAuto`（**Record**）和 `floatingPanel`（**悬浮面板**）。
+Tasks 面板工具栏还提供一个快捷开关：`floatingPanel`（**悬浮面板**）；每日 Markdown 记录始终开启。
 
 ## 每日工作记录
 
-Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `<dailyDir>/YYYY/MM/YYYY-MM-DD.md`。`dailyDir` 默认为 `$DSH_HOME/daily-tasks`，因此默认路径是 `$DSH_HOME/daily-tasks/YYYY/MM/YYYY-MM-DD.md`；`$DSH_TASKS_DAILY_DIR` 的优先级高于配置项和默认值。每天的文件包含概览（任务数、会话数、状态、Tokens 和模型），以及按项目工作目录分组、按时间排序的任务。每项任务记录时间、标题、状态、Prompt、已保存的备注、最近结果、未完成的待办、Tokens 和模型。
+Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `<dailyDir>/YYYY/MM/YYYY-MM-DD.md`。`dailyDir` 默认为 `$DSH_HOME/tasks-daily`，因此默认路径是 `$DSH_HOME/tasks-daily/YYYY/MM/YYYY-MM-DD.md`；`$DSH_TASKS_DAILY_DIR` 的优先级高于配置项和默认值。每天的文件包含概览（任务数、会话数、状态、Tokens 和模型），以及按项目工作目录分组、按时间排序的任务。每项任务记录时间、标题、状态、Prompt、已保存的备注、最近结果、未完成的待办、Tokens 和模型。
 
-- 启用 `dailyAuto`（默认开启）时，在请求任务快照的过程中（例如 Tasks 面板或悬浮面板轮询时），当天的文件最多每 30 秒根据任务数据刷新一次。只有内容发生变化时才会写入文件。
-- Tasks 面板工具栏的 **Record** 开关用于打开或关闭 `dailyAuto`；打开后下一次任务快照会刷新当天的文件。旁边的 **悬浮面板** 开关用于切换悬浮面板总开关。
-- CLI：`dsh-tasks daily [--date YYYY-MM-DD] [--json]`
+- 在请求任务快照的过程中（例如 Tasks 面板或悬浮面板轮询时），当天的文件最多每 30 秒根据任务数据刷新一次。只有内容发生变化时才会写入文件。每日记录始终开启。
+- CLI：`dsh-tasks daily [--date YYYY-MM-DD | --all] [--json]`（`--all` 补录所有有任务的日期以及今天）
 - HTTP API：`POST /api/dsh.tasks`，body 为 `{ "op": "writeDaily", "date": "YYYY-MM-DD" }`（日期可选，默认为今天）。
 - Agent 工具：`task_manage` 的 `writeDaily` 动作接受可选的 `date`。
 
 生成的文件在内容变化时会被替换；如果手动编辑生成的文件，下一次更新时会覆盖这些修改。
+
+
+### 周期总结
+
+点击 Tasks 工具栏中的 **总结**，会一次总结 **今天**、**本周** 和 **本月** 三个维度：Host 创建（或复用）一个标题为 `tasks-daily` 并归属到已有工作区（第一个已有工作区）的 DSH 会话，向会话发送包含各周期概览和已记录每日 Markdown 文件的提示词，并打开该会话。`POST /api/dsh.tasks` 也支持 `{ "op": "summarizePeriods" }` 一次总结三个周期，或 `{ "op": "summarizePeriod", "period": "today|week|month" }` 总结单个周期。首次总结会创建并重命名会话，之后的总结会复用记住的会话 id；如果记住的会话不在任何工作区中，会新建一个已分组的会话。
 
 ## 界面
 
@@ -88,7 +100,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 
 ### 移动端布局
 
-窄屏下 Tasks 主面板会把概览卡片改为纵向排列，图表指标按钮变为占满整行的分段控件，工具栏改成整行布局，并压缩时间线、任务卡片和定时任务区域。会话内 Tasks 视图在手机上收起为单列，同时压缩统计卡片、模型行和时间线；配置弹窗和悬浮面板也使用更紧凑的移动端间距和全宽输入框。
+窄屏下 Tasks 主面板会把概览卡片改为纵向排列，图表指标按钮变为占满整行的分段控件，工具栏改成整行布局，并压缩时间线、任务卡片、错误/警告横幅、模型行和定时任务区域。会话内 Tasks 视图在手机上收起为单列，同时压缩统计卡片、模型行和时间线；配置弹窗和悬浮面板也使用更紧凑的移动端间距、全宽输入框和安全区域边距。
 
 ### 会话内的 Tasks 视图
 
@@ -96,7 +108,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 
 ### 实时任务悬浮面板
 
-紧凑面板默认悬浮在**每个页面**的右下角，可通过标题栏拖动到任意位置（位置保存在浏览器中，并限制在视口内）。当 Session 面板（包含 Environment 区块的面板）可见时，面板默认采用该面板的宽度并对齐其右边缘；否则桌面端宽 260px，窄屏使用更紧凑的 200px 宽度（内边距、字号和审批按钮同步缩小）。它只列出状态为 `running` 或 `approval` 的任务，不受 Tasks 主面板的时段、搜索和状态筛选影响。待审批任务带有同样的内联 **拒绝** / **允许** 按钮，因此无需离开当前页面即可审批。面板可通过标题栏收起：收起后运行中的任务会隐藏，但待审批任务及其按钮仍保持可见。面板通过 Portal 渲染在全屏右侧面板之上，确保审批按钮可点击。面板在有活动任务时每秒轮询，否则每 5 秒轮询一次。插件行配置提供总开关（`floatingPanel`）和按页面的可见性开关：`floatingHome`（首页 / 未打开会话）、`floatingConversation`（已打开会话）、`floatingPlugins`（插件页面）和 `floatingOther`（Tasks、Automation tasks、Files 等其他页面）。这些开关默认全部开启。
+紧凑面板默认悬浮在**每个页面**的右下角，可通过标题栏拖动到任意位置（位置保存在浏览器中，并限制在视口内）。当 Session 面板（包含 Environment 区块的面板）可见时，面板默认采用该面板的宽度并对齐其右边缘；否则桌面端宽 260px，窄屏使用更紧凑的 200px 宽度（内边距、字号和审批按钮同步缩小）。它只列出状态为 `running` 或 `approval` 的任务，不受 Tasks 主面板的时段、搜索和状态筛选影响。待审批任务带有同样的内联 **拒绝** / **允许** 按钮，因此无需离开当前页面即可审批。标题旁有两个无文字的勾选框图标：pin 勾选框和自动审批勾选框。pin 默认关闭，状态保存在浏览器本地存储中；未 pin 时，首次进入、刷新页面和切换页面会默认折叠面板，展开的面板会在 10 秒后自动最小化；pin 住后则保持展开。自动审批勾选框对应插件配置 `autoApprove`，默认关闭；开启后由 Host 在服务端自动按 **允许一次** 处理待审批请求，不依赖任何浏览器页面，并让悬浮框自动显示和展开（即使当前页面禁用了悬浮框）；关闭后恢复按配置显示。鼠标悬停或聚焦任一勾选框时会显示行为说明。收起面板后，它会变成右下角的一个胶囊图标按钮，在任务图标旁显示正在运行的任务数量，并右对齐到展开面板的右边缘；点击该图标可重新展开面板，查看任务列表和审批按钮，也可以拖动胶囊移动悬浮位置（与展开面板共享保存的位置）。从最小化图标展开时，面板始终会被限制回可见视口内。面板通过 Portal 渲染在全屏右侧面板之上，确保审批按钮可点击。面板在有活动任务时每秒轮询，否则每 5 秒轮询一次。插件行配置提供总开关（`floatingPanel`）和按页面的可见性开关：`floatingHome`（首页 / 未打开会话）、`floatingConversation`（已打开会话）、`floatingPlugins`（插件页面）和 `floatingOther`（Tasks、Automation tasks、Files 等其他页面）。这些开关默认全部开启。
 
 ### 时间线
 
@@ -112,7 +124,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 
 - 时段标签：**今天**（今天产生 Prompt）/ **本周**（从周一起）/ **本月**（从 1 号起）/ **全部**；按 Prompt 时间戳筛选
 - 搜索：标题、工作目录、模型
-- 状态筛选：默认 **运行中** / 全部 / 已完成 / 出错 / 已中断 / 已取消
+- 状态筛选：默认 **运行中** / 全部 / 待继续 / 已完成 / 出错 / 已中断 / 已取消
 
 ### 任务卡片
 
@@ -123,6 +135,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 - 轮次、步骤数、工具调用次数
 - 模型标签：`provider/model`、token 用量、调用次数以及（可用时）输出速度；运行中显示实时速度，样本生成前或任务结束后回退到历史平均速度
 - 失败任务的错误横幅
+- 回复触及输出 token 上限，且自动继续仍未完成时，任务卡片会显示警告横幅，并提示手动发送 `continue`
 - 更新 / 创建时间
 - 右侧箭头打开该任务所属会话；卡片没有展开控件
 
@@ -138,8 +151,9 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 - **状态**：根据任务自身的轮次和最新轮次的实时状态推导：
   - `running`：会话的 Agent 正在运行，或最新轮次仍在一个活跃会话中打开
   - `approval`：最新轮次已打开，且存在 `approval/asked` 事件而没有配对的 `approval/decided`
+  - `incomplete`：任务最后一次轮次以 `max-tokens` 结束（回复触及输出 token 上限）；Host 会先调用 DSH 压缩（若可用）压缩会话，再为同一任务自动发送 `continue`，最多连续 5 次；若仍未完成则卡片显示警告并提示手动发送 `continue`
   - `idle`：任务最后一次轮次正常完成
-  - `error`：任务最后一次轮次因错误结束
+  - `error`：任务最后一次轮次因错误或被 pre-step 拒绝结束
   - `cancelled`：任务最后一次轮次被中止
   - `interrupted`：任务有一个没有活跃 Agent 的打开轮次，或被后续 Prompt 取代
 - **内联审批**：如果会话存在实时待审批请求，对应任务卡片会显示工具名和 **拒绝** / **允许** 按钮。在这里即可直接处理 Host 侧挂起的审批，无需打开会话；会话中的审批输入区会反映同一决定。

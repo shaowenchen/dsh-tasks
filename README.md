@@ -4,6 +4,14 @@ English | [简体中文](./README.zh-CN.md)
 
 Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of user prompts, grouped by day and hour. Each user prompt turn is one task. Search, filter by period or status, and inspect details.
 
+## Screenshots
+
+![dsh-tasks panel](docs/images/dsh-tasks-plugin.png)
+
+![dsh-tasks session view](docs/images/dsh-tasks-session.png)
+
+![dsh-tasks tooltip](docs/images/dsh-tasks-tooltip.png)
+
 ## Install
 
 Install the latest version straight from GitHub (the default `master` branch); no npm registry or npm account is needed:
@@ -48,7 +56,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zl
 
 ## Configuration
 
-Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in the DeepSeek Harness Web UI, or press the gear button in the Tasks toolbar to open the same configuration in a dialog. The plugin row exposes six live boolean fields (all enabled by default) and an optional `dailyDir` string:
+Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in the DeepSeek Harness Web UI, or press the gear button in the Tasks toolbar to open the same configuration in a dialog. The plugin row exposes six live boolean fields (the floating-panel fields are enabled by default; `autoApprove` is off by default) and an optional `dailyDir` string:
 
 | Field | Default | Controls |
 |---|---|---|
@@ -57,24 +65,28 @@ Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in
 | `floatingConversation` | `true` | Floating panel while a session is open |
 | `floatingPlugins` | `true` | Floating panel on the Plugins page |
 | `floatingOther` | `true` | Floating panel on other pages (Tasks, Automation tasks, Files, and so on) |
-| `dailyAuto` | `true` | Automatically keep today's Markdown work log up to date |
-| `dailyDir` | `""` | Directory for Record daily Markdown files; empty uses `$DSH_HOME/daily-tasks` (an absolute, `~/`, or DSH_HOME-relative path is accepted) |
+| `autoApprove` | `false` | Host-side auto-approval: answer pending approval requests with **Allow once** without a browser page |
+| `dailyDir` | `""` | Directory for Record daily Markdown files; empty uses `$DSH_HOME/tasks-daily` (an absolute, `~/`, or DSH_HOME-relative path is accepted) |
 
 Changes are saved immediately and take effect on the next polling cycle. The floating panel can also be dragged by its header; its position is stored in the browser's local storage.
 
-The Tasks panel toolbar also provides quick switches for `dailyAuto` (**Record**) and `floatingPanel` (**Floating panel**).
+The Tasks panel toolbar also provides a quick switch for `floatingPanel` (**Floating panel**); daily Markdown recording is always on.
 
 ## Daily work log
 
-The host writes a Markdown work log for each local day to `<dailyDir>/YYYY/MM/YYYY-MM-DD.md`. `dailyDir` defaults to `$DSH_HOME/daily-tasks`, so the default is `$DSH_HOME/daily-tasks/YYYY/MM/YYYY-MM-DD.md`; `$DSH_TASKS_DAILY_DIR` overrides both the config and the default. Each day's file contains an overview (task and session counts, statuses, tokens and models) followed by tasks grouped by project working directory and ordered chronologically. Each task records its time, title, status, prompt, saved note, latest result, unfinished todo items, tokens and models.
+The host writes a Markdown work log for each local day to `<dailyDir>/YYYY/MM/YYYY-MM-DD.md`. `dailyDir` defaults to `$DSH_HOME/tasks-daily`, so the default is `$DSH_HOME/tasks-daily/YYYY/MM/YYYY-MM-DD.md`; `$DSH_TASKS_DAILY_DIR` overrides both the config and the default. Each day's file contains an overview (task and session counts, statuses, tokens and models) followed by tasks grouped by project working directory and ordered chronologically. Each task records its time, title, status, prompt, saved note, latest result, unfinished todo items, tokens and models.
 
-- With `dailyAuto` enabled (default), today's file is refreshed from task data at most every 30 seconds while snapshots are being requested (for example while the Tasks panel or floating panel is polling). The file is only written when its content changes.
-- The Tasks panel toolbar's **Record** switch turns `dailyAuto` on or off; turning it on makes the next snapshot refresh today's file. The **Floating panel** switch next to it toggles the floating panel master switch.
-- CLI: `dsh-tasks daily [--date YYYY-MM-DD] [--json]`.
+- Today's file is refreshed from task data at most every 30 seconds while snapshots are being requested (for example while the Tasks panel or floating panel is polling). The file is only written when its content changes. Daily recording is always enabled.
+- CLI: `dsh-tasks daily [--date YYYY-MM-DD | --all] [--json]` (`--all` backfills every date with tasks plus today).
 - HTTP API: `POST /api/dsh.tasks` with `{ "op": "writeDaily", "date": "YYYY-MM-DD" }` (the date is optional and defaults to today).
 - Agent tool: the `task_manage` action `writeDaily` accepts an optional `date`.
 
 Generated files are replaced when the content changes; manual edits to a generated file are overwritten on the next update.
+
+
+### Period summaries
+
+Press **Summary** in the Tasks toolbar to summarize **Today**, **This week**, and **This month** in one action. The host creates (or reuses) a DSH session titled `tasks-daily` attached to an existing workspace (the first existing workspace), sends it prompts for all three periods containing each period's overview and the recorded daily Markdown files, and opens the session. `POST /api/dsh.tasks` also accepts `{ "op": "summarizePeriods" }` for all three periods, or `{ "op": "summarizePeriod", "period": "today|week|month" }` for one. The first summary creates and renames the session; later summaries reuse the remembered session id. If the remembered session is not attached to any workspace, a new grouped session is created.
 
 ## UI
 
@@ -94,7 +106,7 @@ A bar chart above the toolbar shows one bar per time bucket for the selected per
 
 ### Mobile layout
 
-On narrow screens the main Tasks panel stacks the overview cards, gives the chart metrics a full-width segmented row, turns the toolbar into full-width rows, and compacts the timeline, task cards and scheduled section. The conversation Tasks view collapses to a single column on phones and compacts its stats, model rows and timeline, while the configuration dialog and floating panel use tighter mobile spacing and full-width inputs.
+On narrow screens the main Tasks panel stacks the overview cards, gives the chart metrics a full-width segmented row, turns the toolbar into full-width rows, and compacts the timeline, task cards, error/warning banners, model rows and scheduled section. The conversation Tasks view collapses to a single column on phones and compacts its stats, model rows and timeline, while the configuration dialog and floating panel use tighter mobile spacing, full-width inputs and safe-area insets.
 
 ### Conversation Tasks view
 
@@ -102,7 +114,7 @@ Every conversation has a **Tasks** view beside the Chat and Trajectory views. It
 
 ### Live tasks overlay
 
-A compact panel floats at the bottom-right of **every page** by default and can be dragged by its header to any position (the position is saved in the browser and kept inside the viewport). When the Session panel (the panel containing the Environment section) is visible, the panel defaults to that panel's width and right edge; otherwise it is 260px wide on desktop and a compact 200px on narrow screens (with tighter padding, type and approval controls). It lists only tasks whose status is `running` or `approval`, independent of the period, search and status filters of the main Tasks panel. Approval tasks carry the same inline **Reject** / **Allow** buttons, so they can be answered without leaving the current page. The panel can be collapsed from its header: when collapsed, running tasks are hidden while pending-approval tasks and their buttons stay visible. It is portaled above fullscreen right-side panels so the approval buttons remain clickable. It polls every second while it has active tasks and every 5 seconds otherwise. The plugin row configuration controls the master switch (`floatingPanel`) and per-page visibility: `floatingHome` (home / new-session page, no session open), `floatingConversation` (a session is open), `floatingPlugins` (Plugins page), and `floatingOther` (Tasks, Automation tasks, Files and other pages). All default to on.
+A compact panel floats at the bottom-right of **every page** by default and can be dragged by its header to any position (the position is saved in the browser and kept inside the viewport). When the Session panel (the panel containing the Environment section) is visible, the panel defaults to that panel's width and right edge; otherwise it is 260px wide on desktop and a compact 200px on narrow screens (with tighter padding, type and approval controls). It lists only tasks whose status is `running` or `approval`, independent of the period, search and status filters of the main Tasks panel. Approval tasks carry the same inline **Reject** / **Allow** buttons, so they can be answered without leaving the current page. Two icon-only checkboxes sit beside the title: a pin checkbox and an auto-approval checkbox. The pin checkbox defaults off and its state is saved in browser local storage; when unpinned, the panel starts collapsed on first load, refresh, and page switches, and an expanded panel automatically minimizes after 10 seconds; when pinned, it stays expanded. The auto-approval checkbox is backed by plugin config (`autoApprove`), defaults off, and toggles the server-side behavior: the Host answers pending approval requests with **Allow once** automatically, independently of any browser page, and the floating panel opens and expands even if it is disabled for the current page; turning it off returns the panel to its configured visibility. Hovering or focusing either checkbox shows a tooltip explaining its behavior. Collapsing the panel turns it into a single pill icon button showing the task icon and the number of running tasks beside it, right-aligned with the panel's right edge; click it to expand the panel again with its task list and approval buttons, or drag it to move the collapsed icon (sharing the same saved position as the expanded panel). Expanding from the collapsed icon always clamps the panel back inside the visible viewport. It is portaled above fullscreen right-side panels so the approval buttons remain clickable. It polls every second while it has active tasks and every 5 seconds otherwise. The plugin row configuration controls the master switch (`floatingPanel`) and per-page visibility: `floatingHome` (home / new-session page, no session open), `floatingConversation` (a session is open), `floatingPlugins` (Plugins page), and `floatingOther` (Tasks, Automation tasks, Files and other pages). All default to on.
 
 ### Timeline
 
@@ -118,7 +130,7 @@ Toolbar:
 
 - period tabs: **Today** (prompted today) / **This week** (from Monday) / **This month** (from the 1st) / **All**; filtering uses the prompt timestamp
 - search: title, working directory, models
-- status filter: **Running** by default / All / Completed / Error / Interrupted / Cancelled
+- status filter: **Running** by default / All / Needs continue / Completed / Error / Interrupted / Cancelled
 
 ### Task card
 
@@ -129,6 +141,7 @@ Toolbar:
 - turns, steps, tool call count
 - model chips: `provider/model`, token usage, call count and (when available) output speed; live while running, with the historical average as the fallback before samples or after the task ends
 - error banner for failed tasks
+- warning banner for tasks whose reply hit the output token limit after automatic continuation attempts, with a hint to send `continue` manually
 - updated / created timestamps
 - right-side chevron opens the task's session; cards have no expand control
 
@@ -144,8 +157,9 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
 - **Status**: derived from the task's own turns and the live state of the latest turn:
   - `running`: the session's agent is running, or the latest turn is open in a live session
   - `approval`: the latest turn is open and has an `approval/asked` event without its matching `approval/decided`
+  - `incomplete`: this task's last turn ended with `max-tokens` (the reply hit the output token limit); the host first compacts the session when DSH compaction is available and then sends `continue` for the same task, up to 5 consecutive times. If it still does not complete, the card shows a warning with a hint to send `continue` manually
   - `idle`: this task's last turn completed normally
-  - `error`: this task's last turn ended with an error
+  - `error`: this task's last turn ended with an error or a blocked/pre-step rejection
   - `cancelled`: this task's last turn was aborted
   - `interrupted`: this task has an open turn without a live agent, or a follow-up prompt superseded it
 - **Inline approval**: a task card whose session has a live pending approval shows the tool name and **Reject** / **Allow** buttons. Answering there resolves the pending host approval directly, without opening the conversation; the approval composer in the session reflects the same decision.
