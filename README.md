@@ -4,13 +4,23 @@ English | [简体中文](./README.zh-CN.md)
 
 Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of user prompts, grouped by day and hour. Each user prompt turn is one task. Search, filter by period or status, and inspect details.
 
-## Screenshots
+## Overview
 
-![dsh-tasks panel](docs/images/dsh-tasks-plugin.png)
+### Plugin
 
-![dsh-tasks session view](docs/images/dsh-tasks-session.png)
+The plugin puts every task in one timeline, grouped by day and hour, with status, token usage and models.
 
-![dsh-tasks tooltip](docs/images/dsh-tasks-tooltip.png)
+![Tasks plugin panel](docs/images/dsh-tasks-plugin.png)
+
+### Session
+
+Switch to the **Tasks** view inside a conversation to see the current session's tasks next to the chat.
+
+![Tasks in a session](docs/images/dsh-tasks-session.png)
+
+Hover over a task or a panel control to see its tooltip.
+
+![Tasks tooltip](docs/images/dsh-tasks-tooltip.png)
 
 ## Install
 

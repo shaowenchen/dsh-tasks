@@ -4,13 +4,23 @@
 
 在 DeepSeek Harness 侧边栏打开 **Tasks**，按天和小时浏览用户 Prompt 时间线。每个用户 Prompt 轮次就是一项任务。支持搜索、按时间段或状态筛选，以及查看详情。
 
-## 截图
+## 效果
 
-![dsh-tasks 面板](docs/images/dsh-tasks-plugin.png)
+### 插件
 
-![dsh-tasks 会话视图](docs/images/dsh-tasks-session.png)
+插件把每项任务排进同一条时间线，按天和小时分组，并显示任务状态、Token 和模型用量。
 
-![dsh-tasks 提示信息](docs/images/dsh-tasks-tooltip.png)
+![Tasks 插件面板](docs/images/dsh-tasks-plugin.png)
+
+### 会话
+
+在会话中切换到 **Tasks** 视图，与对话并排查看当前会话的任务。
+
+![会话中的 Tasks](docs/images/dsh-tasks-session.png)
+
+悬停任务或面板控件可以查看对应的提示说明。
+
+![Tasks 提示](docs/images/dsh-tasks-tooltip.png)
 
 ## 安装
 
