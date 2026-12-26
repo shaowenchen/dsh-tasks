@@ -8,17 +8,19 @@ Open **Tasks** in the DeepSeek Harness sidebar to browse one timeline of user pr
 
 ### Plugin
 
-The plugin puts every task in one timeline, grouped by day and hour, with status, token usage and models.
+All your tasks in one timeline.
+
+Each prompt is one task, grouped by day and hour with status, token usage, and models. Search, filter by period or status, and open a task for details.
 
 ![Tasks plugin panel](docs/images/dsh-tasks-plugin.png)
 
 ### Session
 
-Switch to the **Tasks** view inside a conversation to see the current session's tasks next to the chat.
+Tasks also live inside a conversation.
+
+Switch to the **Tasks** view to see the current session's tasks next to the chat; hover over a task or a control to see its tooltip.
 
 ![Tasks in a session](docs/images/dsh-tasks-session.png)
-
-Hover over a task or a panel control to see its tooltip.
 
 ![Tasks tooltip](docs/images/dsh-tasks-tooltip.png)
 

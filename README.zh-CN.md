@@ -8,17 +8,19 @@
 
 ### 插件
 
-插件把每项任务排进同一条时间线，按天和小时分组，并显示任务状态、Token 和模型用量。
+所有任务都在一条时间线上。
+
+每次 Prompt 就是一项任务，按天和小时分组，显示状态、Token 和模型用量。可以搜索、按时间段或状态筛选，也可以点开查看详情。
 
 ![Tasks 插件面板](docs/images/dsh-tasks-plugin.png)
 
 ### 会话
 
-在会话中切换到 **Tasks** 视图，与对话并排查看当前会话的任务。
+在会话里也能看任务。
+
+切换到 **Tasks** 视图，与对话并排查看当前会话的任务；悬停任务或面板控件可以查看提示说明。
 
 ![会话中的 Tasks](docs/images/dsh-tasks-session.png)
-
-悬停任务或面板控件可以查看对应的提示说明。
 
 ![Tasks 提示](docs/images/dsh-tasks-tooltip.png)
 
