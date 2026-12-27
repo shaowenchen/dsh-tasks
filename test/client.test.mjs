@@ -154,16 +154,19 @@ async function renderPanel({ data = payload(), fetchImpl, workspace, uiSession, 
   return { container, root, posts, state }
 }
 
-async function renderOverlay({ data = payload(), uiSession, layout, slotProps } = {}) {
+async function renderOverlay({ data = payload(), uiSession, layout, slotProps, fetchImpl, pinned = true, workspace } = {}) {
+  const pinKey = 'dsh-tasks.live-panel.pinned'
+  if (pinned) dom.window.localStorage.setItem(pinKey, '1')
+  else dom.window.localStorage.removeItem(pinKey)
   const state = { data }
-  const fetcher = async (url, init) => {
+  const fetcher = fetchImpl ?? (async (url, init) => {
     if (init && init.method === 'POST') {
       return { ok: true, status: 200, json: async () => state.data }
     }
     return { ok: true, status: 200, json: async () => state.data }
-  }
+  })
   const { plugin } = setup({ fetchImpl: fetcher })
-  const host = makeHost({ uiSession, layout })
+  const host = makeHost({ uiSession, layout, workspace })
   hosts.push(host)
   plugin.apply(host.ctx)
   const overlayReg = host.registrations.find((r) => r.slot === 'shell.overlay' && r.options.id === 'tasks-live')
@@ -180,7 +183,8 @@ async function renderOverlay({ data = payload(), uiSession, layout, slotProps } 
     }))
   })
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
-  return { container, root, state }
+  if (pinned) dom.window.localStorage.removeItem(pinKey)
+  return { container, root, state, component: overlayReg.component }
 }
 
 async function renderSessionView({ data = payload(), sessionId = 'sess-1' } = {}) {
@@ -982,15 +986,244 @@ test('live tasks overlay shows only running and approval tasks and answers appro
   assert.ok(container.querySelector('.dskt-live-body'))
 })
 
-test('collapsing the live tasks overlay keeps approval tasks and their buttons visible', async () => {
+test('floating panel reminds pending questions and jumps to the session', async () => {
+  const data = payload()
+  data.tasks[0].status = 'idle'
+  const opened = []
+  const workspace = { openSession(sessionId) { opened.push(sessionId) } }
+  const pending = {
+    kind: 'question',
+    key: 'question:1',
+    sessionId: 'sess-1',
+    questions: [{ id: 'q1', question: '要继续吗？' }],
+  }
+  const snapshot = new Map([['sess-1', pending]])
+  const uiSession = {
+    pendingInteractions: {
+      subscribe() { return () => {} },
+      getSnapshot() { return snapshot },
+    },
+  }
+  const { container } = await renderOverlay({ data, uiSession, pinned: false, workspace })
+  const fab = container.querySelector('.dskt-live-fab')
+  assert.ok(fab)
+  assert.equal(fab.getAttribute('data-answer'), 'true')
+  assert.equal(fab.querySelector('.dskt-live-fab-answer').textContent, '?')
+  assert.equal(fab.querySelector('.dskt-live-fab-count').textContent, '0')
+  await act(async () => click(fab))
+  const item = container.querySelector('.dskt-live-item')
+  assert.ok(item)
+  assert.equal(item.getAttribute('data-status'), 'answer')
+  assert.match(item.textContent, /待回答/)
+  const open = item.querySelector('.dskt-answer .dskt-answer-open')
+  assert.ok(open)
+  await act(async () => click(open))
+  assert.deepEqual(opened, ['sess-1'])
+  assert.equal(container.querySelector('.dskt-live'), null)
+  assert.ok(container.querySelector('.dskt-live-fab'))
+})
+
+test('live overlay toggles server-side auto-approval through plugin config', async () => {
+  let snapshot = new Map()
+  const listeners = new Set()
+  const answers = []
+  const pending = {
+    kind: 'approval',
+    key: 'approval:1',
+    sessionId: 'sess-1',
+    toolName: 'bash',
+    answerable: true,
+    answer(outcome) {
+      answers.push(outcome)
+      this.answerable = false
+      snapshot = new Map()
+      for (const listener of [...listeners]) listener()
+      return Promise.resolve()
+    },
+  }
+  snapshot = new Map([['sess-1', pending]])
+  const uiSession = {
+    pendingInteractions: {
+      subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+      getSnapshot() { return snapshot },
+    },
+  }
+  const data = payload()
+  data.tasks[0].status = 'approval'
+  data.tasks[1].status = 'running'
+  let config = { floatingPanel: true, autoApprove: false }
+  data.config = { ...config }
+  const posts = []
+  const fetchImpl = async (url, init) => {
+    if (init && init.method === 'POST') {
+      const body = JSON.parse(init.body)
+      posts.push(body)
+      if (body.op === 'setConfig') config = { ...config, [body.key]: body.value }
+      return { ok: true, status: 200, json: async () => ({ ok: true, config }) }
+    }
+    return { ok: true, status: 200, json: async () => ({ ...data, config }) }
+  }
+  const { container } = await renderOverlay({ data, uiSession, fetchImpl })
+  const toggle = container.querySelector('.dskt-live-auto')
+  assert.ok(toggle)
+  assert.equal(toggle.getAttribute('aria-label'), '自动审批')
+  assert.ok(toggle.querySelector('svg'))
+  assert.equal(toggle.getAttribute('aria-checked'), 'false')
+  assert.deepEqual(answers, [])
+  await act(async () => {
+    toggle.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }))
+  })
+  const help = container.querySelector('.dskt-live-auto-help')
+  assert.ok(help)
+  assert.match(help.textContent, /自动审批/)
+  assert.match(help.textContent, /开启后自动允许需要审批的任务/)
+  await act(async () => {
+    toggle.dispatchEvent(new dom.window.MouseEvent('mouseout', {
+      bubbles: true,
+      relatedTarget: dom.window.document.body,
+    }))
+  })
+  assert.equal(container.querySelector('.dskt-live-auto-help'), null)
+  await act(async () => click(toggle))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(posts, [{ op: 'setConfig', key: 'autoApprove', value: true }])
+  assert.equal(toggle.getAttribute('aria-checked'), 'true')
+  assert.deepEqual(answers, [])
+  await act(async () => click(toggle))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(posts, [
+    { op: 'setConfig', key: 'autoApprove', value: true },
+    { op: 'setConfig', key: 'autoApprove', value: false },
+  ])
+  assert.equal(toggle.getAttribute('aria-checked'), 'false')
+})
+
+test('unpinned live overlay auto-minimizes after 10 seconds unless pinned', async (t) => {
+  const pinKey = 'dsh-tasks.live-panel.pinned'
+  const positionKey = 'dsh-tasks.live-panel.position'
+  dom.window.localStorage.removeItem(pinKey)
+  dom.window.localStorage.removeItem(positionKey)
+  const realSetTimeout = globalThis.setTimeout
+  const realClearTimeout = globalThis.clearTimeout
+  const pending = new Map()
+  let timerId = 0
+  t.mock.method(globalThis, 'setTimeout', (fn, delay, ...args) => {
+    if (Number(delay) >= 10000) {
+      timerId += 1
+      pending.set(timerId, { fn, delay })
+      return timerId
+    }
+    return realSetTimeout(fn, delay, ...args)
+  })
+  t.mock.method(globalThis, 'clearTimeout', (handle) => {
+    if (pending.has(handle)) {
+      pending.delete(handle)
+      return
+    }
+    if (typeof handle === 'number' && handle <= timerId) return
+    return realClearTimeout(handle)
+  })
+  try {
+    const { container } = await renderOverlay({ data: payload(), pinned: false })
+    assert.equal(container.querySelector('.dskt-live'), null)
+    assert.ok(container.querySelector('.dskt-live-fab'))
+    assert.equal(pending.size, 0)
+    await act(async () => click(container.querySelector('.dskt-live-fab')))
+    assert.ok(container.querySelector('.dskt-live'))
+    assert.equal(pending.size, 1)
+    const timer = [...pending.values()][0]
+    assert.equal(timer.delay, 10000)
+    await act(async () => { timer.fn() })
+    assert.equal(container.querySelector('.dskt-live'), null)
+    assert.ok(container.querySelector('.dskt-live-fab'))
+
+    await act(async () => click(container.querySelector('.dskt-live-fab')))
+    assert.ok(container.querySelector('.dskt-live'))
+    assert.equal(pending.size, 1)
+    const pin = container.querySelector('.dskt-live-pin')
+    assert.ok(pin)
+    assert.equal(pin.getAttribute('aria-checked'), 'false')
+    await act(async () => {
+      pin.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }))
+    })
+    const help = container.querySelector('.dskt-live-auto-help')
+    assert.ok(help)
+    assert.match(help.textContent, /固定展开/)
+    assert.match(help.textContent, /10 秒/)
+    await act(async () => {
+      pin.dispatchEvent(new dom.window.MouseEvent('mouseout', {
+        bubbles: true,
+        relatedTarget: dom.window.document.body,
+      }))
+    })
+    await act(async () => click(pin))
+    assert.equal(pin.getAttribute('aria-checked'), 'true')
+    assert.equal(dom.window.localStorage.getItem(pinKey), '1')
+    assert.equal(pending.size, 0)
+    assert.ok(container.querySelector('.dskt-live'))
+    await act(async () => click(pin))
+    assert.equal(pin.getAttribute('aria-checked'), 'false')
+    assert.equal(dom.window.localStorage.getItem(pinKey), '0')
+    assert.equal(pending.size, 1)
+  } finally {
+    dom.window.localStorage.removeItem(pinKey)
+    dom.window.localStorage.removeItem(positionKey)
+  }
+})
+
+test('floating panel starts collapsed and collapses again on page changes unless pinned', async () => {
+  const pinKey = 'dsh-tasks.live-panel.pinned'
+  dom.window.localStorage.removeItem(pinKey)
+  const panelId = { value: null }
+  const usePanelInfo = (select) => select({ activePanelId: panelId.value })
+  const useSessions = (select) => select({ byId: {} })
+  try {
+    const { container, root, component } = await renderOverlay({
+      data: payload(),
+      pinned: false,
+      slotProps: { usePanelInfo },
+    })
+    assert.equal(container.querySelector('.dskt-live'), null)
+    assert.ok(container.querySelector('.dskt-live-fab'))
+    await act(async () => click(container.querySelector('.dskt-live-fab')))
+    assert.ok(container.querySelector('.dskt-live'))
+
+    panelId.value = 'tasks'
+    await act(async () => {
+      root.render(React.createElement(component, { usePanelInfo, useSessions }))
+    })
+    assert.equal(container.querySelector('.dskt-live'), null)
+    assert.ok(container.querySelector('.dskt-live-fab'))
+
+    await act(async () => click(container.querySelector('.dskt-live-fab')))
+    const pin = container.querySelector('.dskt-live-pin')
+    assert.ok(pin)
+    await act(async () => click(pin))
+    panelId.value = 'plugins'
+    await act(async () => {
+      root.render(React.createElement(component, { usePanelInfo, useSessions }))
+    })
+    assert.ok(container.querySelector('.dskt-live'))
+  } finally {
+    dom.window.localStorage.removeItem(pinKey)
+  }
+})
+
+test('collapsing the live tasks overlay shows an icon that expands the panel again', async () => {
   const runningData = payload()
   runningData.tasks[0].status = 'running'
   runningData.tasks[1].status = 'running'
   const onlyRunning = await renderOverlay({ data: runningData })
-  const onlyPanel = onlyRunning.container.querySelector('.dskt-live')
+  assert.ok(onlyRunning.container.querySelector('.dskt-live'))
   await act(async () => click(onlyRunning.container.querySelector('.dskt-live-toggle')))
-  assert.equal(onlyPanel.getAttribute('data-collapsed'), 'true')
-  assert.equal(onlyRunning.container.querySelector('.dskt-live-body'), null)
+  assert.equal(onlyRunning.container.querySelector('.dskt-live'), null)
+  const fab = onlyRunning.container.querySelector('.dskt-live-fab')
+  assert.ok(fab)
+  assert.ok(fab.querySelector('svg'))
+  assert.equal(fab.querySelector('.dskt-live-fab-count').textContent, '2')
+  await act(async () => click(fab))
+  assert.ok(onlyRunning.container.querySelector('.dskt-live'))
+  assert.ok(onlyRunning.container.querySelector('.dskt-live-body'))
 
   const listeners = new Set()
   const pending = {
@@ -1013,12 +1246,25 @@ test('collapsing the live tasks overlay keeps approval tasks and their buttons v
   approvalData.tasks[1].status = 'running'
   const withApproval = await renderOverlay({ data: approvalData, uiSession })
   await act(async () => click(withApproval.container.querySelector('.dskt-live-toggle')))
+  assert.equal(withApproval.container.querySelector('.dskt-live'), null)
+  const approvalFab = withApproval.container.querySelector('.dskt-live-fab')
+  assert.equal(approvalFab.querySelector('.dskt-live-fab-count').textContent, '1')
+  await act(async () => click(approvalFab))
   const items = [...withApproval.container.querySelectorAll('.dskt-live-item')]
-  assert.equal(items.length, 1)
-  assert.equal(items[0].getAttribute('data-status'), 'approval')
-  const buttons = [...items[0].querySelectorAll('.dskt-approval button')]
+  assert.equal(items.length, 2)
+  const approvalItem = items.find((item) => item.getAttribute('data-status') === 'approval')
+  assert.ok(approvalItem)
+  const buttons = [...approvalItem.querySelectorAll('.dskt-approval button')]
   assert.deepEqual(buttons.map((button) => button.textContent), ['拒绝', '允许'])
   assert.equal(buttons[0].disabled, false)
+})
+
+test('server-side auto-approve keeps the floating panel visible when page visibility is off', async () => {
+  const data = payload()
+  data.config = { floatingPanel: false, autoApprove: true }
+  const { container } = await renderOverlay({ data })
+  assert.ok(container.querySelector('.dskt-live'))
+  assert.equal(container.querySelector('.dskt-live-auto').getAttribute('aria-checked'), 'true')
 })
 
 test('live tasks overlay can be dragged and remembers its position', async () => {
@@ -1043,6 +1289,121 @@ test('live tasks overlay can be dragged and remembers its position', async () =>
   dom.window.localStorage.removeItem(key)
 })
 
+test('collapsed live overlay icon can be dragged without expanding', async () => {
+  const key = 'dsh-tasks.live-panel.position'
+  dom.window.localStorage.removeItem(key)
+  try {
+    const { container } = await renderOverlay()
+    await act(async () => click(container.querySelector('.dskt-live-toggle')))
+    const fab = container.querySelector('.dskt-live-fab')
+    assert.ok(fab)
+    const dispatch = (type, x, y) => fab.dispatchEvent(new dom.window.MouseEvent(type, {
+      bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y,
+    }))
+    const viewportWidth = dom.window.innerWidth
+    const panelWidth = Math.min(260, Math.max(0, viewportWidth - 24))
+    await act(async () => { dispatch('pointerdown', 50, 50) })
+    await act(async () => { dispatch('pointermove', 150, 120) })
+    assert.equal(container.querySelector('.dskt-live'), null)
+    assert.equal(fab.style.left, 'auto')
+    assert.equal(fab.style.right, `${viewportWidth - (8 + panelWidth)}px`)
+    assert.equal(fab.style.top, '70px')
+    await act(async () => { dispatch('pointerup', 150, 120) })
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem(key)), { left: 8, top: 70 })
+    await act(async () => click(fab))
+    assert.equal(container.querySelector('.dskt-live'), null)
+    await act(async () => {
+      dispatch('pointerdown', 150, 120)
+      dispatch('pointerup', 150, 120)
+    })
+    await act(async () => click(fab))
+    const panel = container.querySelector('.dskt-live')
+    assert.ok(panel)
+    assert.equal(panel.style.left, '8px')
+    assert.equal(panel.style.top, '70px')
+  } finally {
+    dom.window.localStorage.removeItem(key)
+  }
+})
+
+test('collapsing right-aligns the icon and expanding clamps inside the viewport', async () => {
+  const positionKey = 'dsh-tasks.live-panel.position'
+  dom.window.localStorage.removeItem(positionKey)
+  const previousWidth = Object.getOwnPropertyDescriptor(dom.window, 'innerWidth')
+  const previousHeight = Object.getOwnPropertyDescriptor(dom.window, 'innerHeight')
+  Object.defineProperty(dom.window, 'innerWidth', { value: 800, configurable: true, writable: true })
+  Object.defineProperty(dom.window, 'innerHeight', { value: 600, configurable: true, writable: true })
+  const prototype = dom.window.HTMLElement.prototype
+  const originalRect = prototype.getBoundingClientRect
+  prototype.getBoundingClientRect = function () {
+    if (this.classList && this.classList.contains('dskt-live')) {
+      return { width: 300, height: 400, left: 0, top: 0, right: 300, bottom: 400, x: 0, y: 0, toJSON() {} }
+    }
+    if (this.classList && this.classList.contains('dskt-live-fab')) {
+      return { width: 60, height: 36, left: 732, top: 556, right: 792, bottom: 592, x: 732, y: 556, toJSON() {} }
+    }
+    return originalRect.call(this)
+  }
+  try {
+    const { container } = await renderOverlay()
+    await act(async () => click(container.querySelector('.dskt-live-toggle')))
+    const fab = container.querySelector('.dskt-live-fab')
+    assert.ok(fab)
+    const dispatch = (type, x, y) => fab.dispatchEvent(new dom.window.MouseEvent(type, {
+      bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y,
+    }))
+    await act(async () => { dispatch('pointerdown', 20, 20) })
+    await act(async () => { dispatch('pointermove', 520, 520) })
+    await act(async () => { dispatch('pointerup', 520, 520) })
+    assert.equal(fab.style.left, 'auto')
+    assert.equal(fab.style.right, '8px')
+    assert.equal(fab.style.top, '192px')
+    await act(async () => {
+      dispatch('pointerdown', 520, 520)
+      dispatch('pointerup', 520, 520)
+    })
+    await act(async () => click(fab))
+    const panel = container.querySelector('.dskt-live')
+    assert.ok(panel)
+    assert.equal(panel.style.left, '492px')
+    assert.equal(panel.style.top, '192px')
+  } finally {
+    prototype.getBoundingClientRect = originalRect
+    if (previousWidth) Object.defineProperty(dom.window, 'innerWidth', previousWidth)
+    else delete dom.window.innerWidth
+    if (previousHeight) Object.defineProperty(dom.window, 'innerHeight', previousHeight)
+    else delete dom.window.innerHeight
+    dom.window.localStorage.removeItem(positionKey)
+  }
+})
+
+test('first-entry collapsed icon stays right-aligned with a saved dragged position', async () => {
+  const positionKey = 'dsh-tasks.live-panel.position'
+  const pinKey = 'dsh-tasks.live-panel.pinned'
+  dom.window.localStorage.removeItem(pinKey)
+  dom.window.localStorage.setItem(positionKey, JSON.stringify({ left: 200, top: 130 }))
+  try {
+    const { container } = await renderOverlay({ data: payload(), pinned: false })
+    assert.equal(container.querySelector('.dskt-live'), null)
+    const fab = container.querySelector('.dskt-live-fab')
+    assert.ok(fab)
+    const viewportWidth = dom.window.innerWidth
+    const panelWidth = Math.min(260, Math.max(0, viewportWidth - 24))
+    const right = Math.max(8, Math.min(viewportWidth - 8, viewportWidth - (200 + panelWidth)))
+    assert.equal(fab.style.left, 'auto')
+    assert.equal(fab.style.right, `${right}px`)
+    assert.equal(fab.style.top, '130px')
+    await act(async () => click(fab))
+    const panel = container.querySelector('.dskt-live')
+    assert.ok(panel)
+    assert.equal(panel.style.left, '200px')
+    assert.equal(panel.style.top, '130px')
+  } finally {
+    dom.window.localStorage.removeItem(positionKey)
+    dom.window.localStorage.removeItem(pinKey)
+  }
+})
+
 test('live tasks overlay matches the docked Session panel width', async () => {
   const column = dom.window.document.createElement('div')
   column.setAttribute('data-session-panel', 'docked')
@@ -1054,6 +1415,9 @@ test('live tasks overlay matches the docked Session panel width', async () => {
     assert.ok(panel)
     assert.equal(panel.style.width, '420px')
     assert.equal(panel.style.right, '24px')
+    await act(async () => click(container.querySelector('.dskt-live-toggle')))
+    assert.equal(container.querySelector('.dskt-live'), null)
+    assert.equal(container.querySelector('.dskt-live-fab').style.right, '24px')
   } finally {
     column.remove()
   }
@@ -1227,7 +1591,7 @@ test('gear opens plugin configuration modal with dailyDir and saves it', async (
   assert.equal(container.querySelector('.dskt-config-modal'), null)
 })
 
-test('daily and floating switches save plugin configuration', async () => {
+test('floating switch saves plugin configuration', async () => {
   const posts = []
   let config = {
     floatingPanel: true,
@@ -1235,7 +1599,6 @@ test('daily and floating switches save plugin configuration', async () => {
     floatingConversation: true,
     floatingPlugins: true,
     floatingOther: true,
-    dailyAuto: true,
   }
   const data = payload()
   data.config = { ...config }
@@ -1249,19 +1612,50 @@ test('daily and floating switches save plugin configuration', async () => {
     return { ok: true, status: 200, json: async () => ({ ...data, config }) }
   }
   const { container } = await renderPanel({ data, fetchImpl })
-  let switches = [...container.querySelectorAll('.dskt-switch-input')]
-  assert.equal(switches.length, 2)
+  const switches = [...container.querySelectorAll('.dskt-switch-input')]
+  assert.equal(switches.length, 1)
   assert.equal(switches[0].checked, true)
-  assert.equal(switches[1].checked, true)
   await act(async () => { switches[0].click() })
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.deepEqual(posts, [{ op: 'setConfig', key: 'dailyAuto', value: false }])
-  switches = [...container.querySelectorAll('.dskt-switch-input')]
-  assert.equal(switches[0].checked, false)
-  await act(async () => { switches[1].click() })
+  assert.deepEqual(posts, [{ op: 'setConfig', key: 'floatingPanel', value: false }])
+  assert.equal(container.querySelectorAll('.dskt-switch-input')[0].checked, false)
+})
+
+test('summary button summarizes today, week and month and opens the tasks-daily session', async () => {
+  const posts = []
+  const opened = []
+  const data = payload()
+  const workspace = { openSession(id) { opened.push(id) } }
+  const fetchImpl = async (url, init) => {
+    if (init && init.method === 'POST') {
+      const body = JSON.parse(init.body)
+      posts.push(body)
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          sessionId: 'session-tasks-daily',
+          title: 'tasks-daily',
+          periods: ['today', 'week', 'month'],
+        }),
+      }
+    }
+    return { ok: true, status: 200, json: async () => data }
+  }
+  const { container } = await renderPanel({ data, fetchImpl, workspace })
+  const button = container.querySelector('.dskt-summary-btn')
+  assert.ok(button)
+  assert.equal(button.disabled, false)
+  await act(async () => click(button))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.deepEqual(posts[1], { op: 'setConfig', key: 'floatingPanel', value: false })
-  assert.equal(container.querySelectorAll('.dskt-switch-input')[1].checked, false)
+  assert.deepEqual(posts, [{ op: 'summarizePeriods' }])
+  assert.deepEqual(opened, ['session-tasks-daily'])
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  assert.equal(container.querySelector('.dskt-summary-btn').disabled, false)
+  await act(async () => click(container.querySelector('.dskt-summary-btn')))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(posts, [{ op: 'summarizePeriods' }, { op: 'summarizePeriods' }])
 })
 
 test('daily chart shows every date in the selected period and switches metrics', async () => {
@@ -1393,6 +1787,18 @@ test('conversation tasks view includes descendant subagent tasks', async () => {
   assert.match(strip.textContent, /2 个任务/)
   assert.match(strip.textContent, /2 个会话/)
   assert.match(strip.textContent, /500 tokens/)
+})
+
+test('incomplete tasks show a continue warning', async () => {
+  const data = payload()
+  data.tasks[0].status = 'incomplete'
+  const { container } = await renderSessionView({ data, sessionId: 'sess-1' })
+  const card = container.querySelector('.dskt-task[data-status="incomplete"]')
+  assert.ok(card)
+  assert.match(card.textContent, /待继续/)
+  assert.match(card.textContent, /输出达到 token 上限/)
+  assert.ok(card.querySelector('.dskt-warning-line'))
+  assert.equal(card.querySelector('.dskt-error-line'), null)
 })
 
 test('status filter defaults to Running and manual choices survive a poll', async (t) => {

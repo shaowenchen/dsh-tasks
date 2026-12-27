@@ -7,19 +7,23 @@ import { zstdCompressSync } from 'node:zlib'
 import { apply, periodStart } from '../lib/index.js'
 import { localDateKey } from '../lib/daily.js'
 
-function makeMockCtx({ persistence, sessions, agents, schedule, storageFacility } = {}) {
+function makeMockCtx({ persistence, sessions, agents, schedule, storageFacility, sessionController, workspaceRegistry, compaction } = {}) {
   const services = {
     sessionPersistence: persistence,
     sessions: sessions ?? new Map(),
     agents: agents ?? new Map(),
     schedule,
     storageDomain: storageFacility,
+    sessionController,
+    workspaceRegistry,
+    compaction,
     connection: undefined,
     tools: undefined,
   }
   const routes = []
   const tools = new Map()
   const disposers = []
+  const listeners = new Map()
   services.connection = {
     fetch: {
       register(route) {
@@ -37,6 +41,18 @@ function makeMockCtx({ persistence, sessions, agents, schedule, storageFacility 
   const ctx = {
     logger: { warn() {}, info() {}, error() {} },
     get(key) { return services[key] },
+    on(event, listener, options) {
+      const list = listeners.get(event) ?? []
+      if (options && options.prepend) list.unshift(listener)
+      else list.push(listener)
+      listeners.set(event, list)
+      return () => {
+        const current = listeners.get(event)
+        if (!current) return
+        const index = current.indexOf(listener)
+        if (index >= 0) current.splice(index, 1)
+      }
+    },
     inject(deps, callback) {
       const scope = {
         effect(fn, _label) {
@@ -56,7 +72,7 @@ function makeMockCtx({ persistence, sessions, agents, schedule, storageFacility 
       return dispose
     },
   }
-  return { ctx, routes, tools, services }
+  return { ctx, routes, tools, services, listeners }
 }
 
 function makeStoreFacility() {
@@ -339,6 +355,7 @@ test('host snapshot exposes the live floating panel configuration', async () => 
   assert.equal(payload.config.floatingPlugins, true)
   assert.equal(payload.config.floatingOther, true)
   assert.equal(payload.config.dailyAuto, true)
+  assert.equal(payload.config.autoApprove, false)
   enabled = false
   payload = await (await routes[0].fetch(new Request('http://local/api/dsh.tasks?refresh=1'))).json()
   assert.equal(payload.config.floatingPanel, false)
@@ -389,7 +406,7 @@ test('host writes daily Markdown reports through the API and tool', async () => 
   }
 })
 
-test('host auto-updates today\'s daily report when dailyAuto is enabled', async () => {
+test('host always auto-updates today\'s daily report', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-daily-auto-'))
   const dailyDir = join(root, 'daily')
   const previous = process.env.DSH_TASKS_DAILY_DIR
@@ -406,7 +423,7 @@ test('host auto-updates today\'s daily report when dailyAuto is enabled', async 
       persistence: { async list() { return snapshots } },
       storageFacility: makeStoreFacility(),
     })
-    apply(ctx, { dailyAuto: { get: () => true } })
+    apply(ctx, { dailyAuto: { get: () => false } })
     const payload = await (await routes[0].fetch(new Request('http://local/api/dsh.tasks'))).json()
     assert.equal(payload.ok, true)
     const date = localDateKey(now)
@@ -414,6 +431,100 @@ test('host auto-updates today\'s daily report when dailyAuto is enabled', async 
     const content = await readFile(reportPath, 'utf8')
     assert.match(content, /任务一/)
     assert.match(content, /做一个任务/)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
+    else process.env.DSH_TASKS_DAILY_DIR = previous
+  }
+})
+
+test('host summarizes the selected period into the tasks-daily session', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-summary-'))
+  const dailyDir = join(root, 'tasks-daily')
+  const previous = process.env.DSH_TASKS_DAILY_DIR
+  process.env.DSH_TASKS_DAILY_DIR = dailyDir
+  try {
+    const now = Date.now()
+    const path = await writeLog(root, 'session-summary', baseEvents(now))
+    const snapshots = [{
+      header: { id: 'session-summary', createdAt: now, cwd: '/repo' },
+      revision: 'r1',
+      location: { kind: 'jsonl', path },
+    }]
+    const calls = { create: 0, rename: [], prompts: [] }
+    const attached = []
+    const workspace = {
+      path: join(root, 'Workspaces'),
+      sessionIds: [],
+      async attachSession(sessionId) {
+        attached.push(sessionId)
+        this.sessionIds.push(sessionId)
+      },
+    }
+    const sessionController = {
+      async create({ cwd }) {
+        calls.create += 1
+        calls.cwd = cwd
+        return { sessionId: 'session-tasks-daily' }
+      },
+      async rename({ sessionId, title }) {
+        calls.rename.push({ sessionId, title })
+      },
+      async prompt(request) {
+        calls.prompts.push(request)
+      },
+    }
+    const { ctx, routes } = makeMockCtx({
+      persistence: { async list() { return snapshots } },
+      storageFacility: makeStoreFacility(),
+      sessionController,
+      workspaceRegistry: { list: () => [workspace] },
+    })
+    apply(ctx, { dailyDir: { get: () => dailyDir } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const route = routes[0]
+    const summarize = () => route.fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'summarizePeriod', period: 'today' }),
+    }))
+    const response = await summarize()
+    const json = await response.json()
+    assert.equal(response.status, 200)
+    assert.equal(json.ok, true)
+    assert.equal(json.sessionId, 'session-tasks-daily')
+    assert.equal(json.title, 'tasks-daily')
+    assert.equal(json.period, 'today')
+    assert.equal(json.created, true)
+    assert.equal(calls.create, 1)
+    assert.equal(calls.cwd, workspace.path)
+    assert.deepEqual(attached, ['session-tasks-daily'])
+    assert.deepEqual(calls.rename, [{ sessionId: 'session-tasks-daily', title: 'tasks-daily' }])
+    assert.equal(calls.prompts.length, 1)
+    const text = calls.prompts[0].content[0].text
+    assert.match(text, new RegExp(localDateKey(now)))
+    assert.match(text, /任务一/)
+    assert.match(text, /做一个任务/)
+    assert.match(text, /Markdown 工作记录/)
+
+    const second = await (await summarize()).json()
+    assert.equal(second.ok, true)
+    assert.equal(second.created, false)
+    assert.equal(calls.create, 1)
+    assert.equal(calls.prompts.length, 2)
+    const allResponse = await (await route.fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'summarizePeriods' }),
+    }))).json()
+    assert.equal(allResponse.ok, true)
+    assert.equal(allResponse.sessionId, 'session-tasks-daily')
+    assert.deepEqual(allResponse.periods, ['today', 'week', 'month'])
+    assert.equal(calls.create, 1)
+    assert.equal(calls.prompts.length, 5)
+    const allTexts = calls.prompts.slice(-3).map((request) => request.content[0].text)
+    assert.match(allTexts[0], /总结今天的工作情况/)
+    assert.match(allTexts[1], /总结本周的工作情况/)
+    assert.match(allTexts[2], /总结本月的工作情况/)
   } finally {
     if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
     else process.env.DSH_TASKS_DAILY_DIR = previous
@@ -493,4 +604,167 @@ test('host writes daily reports to the configured dailyDir', async () => {
     if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
     else process.env.DSH_TASKS_DAILY_DIR = previous
   }
+})
+
+test('host defaults daily reports to $DSH_HOME/tasks-daily', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-default-dir-'))
+  const previousHome = process.env.DSH_HOME
+  const previousDir = process.env.DSH_TASKS_DAILY_DIR
+  process.env.DSH_HOME = join(root, 'home')
+  delete process.env.DSH_TASKS_DAILY_DIR
+  try {
+    const now = Date.now()
+    const path = await writeLog(root, 'session-default-dir', baseEvents(now))
+    const snapshots = [{
+      header: { id: 'session-default-dir', createdAt: now, cwd: '/repo' },
+      revision: 'r1',
+      location: { kind: 'jsonl', path },
+    }]
+    const { ctx, routes } = makeMockCtx({ persistence: { async list() { return snapshots } } })
+    apply(ctx)
+    const response = await routes[0].fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'writeDaily' }),
+    }))
+    const json = await response.json()
+    assert.equal(json.ok, true)
+    assert.ok(json.daily.path.startsWith(join(root, 'home', 'tasks-daily')))
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    if (previousDir === undefined) delete process.env.DSH_TASKS_DAILY_DIR
+    else process.env.DSH_TASKS_DAILY_DIR = previousDir
+  }
+})
+
+
+test('host auto-approves approval requests server-side when autoApprove is enabled', async () => {
+  const { ctx, listeners } = makeMockCtx({
+    persistence: { async list() { return [] } },
+    storageFacility: makeStoreFacility(),
+  })
+  let enabled = true
+  apply(ctx, { autoApprove: { get: () => enabled } })
+  const list = listeners.get('approval/request')
+  assert.ok(list && list.length >= 1)
+  const handler = list[0]
+  const next = () => Promise.resolve('unavailable')
+  assert.equal(await handler({}, next), 'allowed-once')
+  enabled = false
+  assert.equal(await handler({}, next), 'unavailable')
+})
+
+test('host folds live session suffixes without rereading the session file when revisions change', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-live-cache-'))
+  const now = Date.now()
+  const path = await writeLog(root, 'session-live-cache', baseEvents(now))
+  const snapshots = [{
+    header: { id: 'session-live-cache', createdAt: now, cwd: '/repo' },
+    revision: 'r1',
+    location: { kind: 'jsonl', path },
+  }]
+  const liveEvents = []
+  const liveSession = {
+    async readEvents(fromSeq) {
+      return liveEvents.filter((event) => event.seq >= fromSeq)
+    },
+  }
+  const sessions = new Map([['session-live-cache', liveSession]])
+  const agents = new Map([['session-live-cache', { status: 'running' }]])
+  const { ctx, routes } = makeMockCtx({
+    persistence: { async list() { return snapshots } },
+    sessions,
+    agents,
+    storageFacility: makeStoreFacility(),
+  })
+  apply(ctx)
+  const route = routes[0]
+  const first = await (await route.fetch(new Request('http://local/api/dsh.tasks'))).json()
+  assert.equal(first.tasks.filter((task) => task.sessionId === 'session-live-cache').length, 1)
+
+  snapshots[0].revision = 'r2'
+  snapshots[0].location = { kind: 'jsonl', path: join(root, 'removed.jsonl') }
+  liveEvents.push(
+    { type: 'user/message', seq: 6, time: now + 1000, data: { content: [{ type: 'text', text: '继续' }], source: { kind: 'user' } } },
+    { type: 'turn/start', seq: 7, time: now + 1001, data: { turn: 2 } },
+    { type: 'assistant/message', seq: 8, time: now + 1002, data: { turn: 2, step: 1, message: { content: [{ type: 'text', text: 'ok' }], source: { provider: 'self', model: 'm' } }, usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } },
+  )
+  const second = await (await route.fetch(new Request('http://local/api/dsh.tasks'))).json()
+  const tasks = second.tasks.filter((task) => task.sessionId === 'session-live-cache')
+  assert.equal(tasks.length, 2)
+  assert.equal(tasks[0].prompt, '继续')
+})
+
+
+test('host automatically sends continue after max-tokens with a consecutive cap', async () => {
+  const calls = []
+  const sessionController = {
+    async prompt(request) {
+      calls.push(request)
+      return { accepted: true }
+    },
+  }
+  const { ctx, listeners } = makeMockCtx({
+    persistence: { async list() { return [] } },
+    storageFacility: makeStoreFacility(),
+    sessionController,
+  })
+  apply(ctx)
+  const list = listeners.get('session/event')
+  assert.ok(list && list.length >= 1)
+  const listener = list[0]
+  const session = { id: 'session-auto-continue' }
+  const maxTokens = { type: 'turn/end', data: { reason: { kind: 'max-tokens' } } }
+  listener(session, maxTokens)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].sessionId, 'session-auto-continue')
+  assert.match(calls[0].requestId, /^dsh-tasks-auto-continue:/)
+  assert.deepEqual(calls[0].content, [{ type: 'text', text: 'continue' }])
+
+  for (let index = 0; index < 10; index += 1) listener(session, maxTokens)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(calls.length, 5)
+
+  listener(session, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+  listener(session, maxTokens)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(calls.length, 6)
+})
+
+test('host compacts the session before auto-continuing a max-tokens task', async () => {
+  const order = []
+  const agent = {
+    async whenIdle() { order.push('idle') },
+  }
+  const agents = new Map([['session-compact-continue', agent]])
+  const compaction = {
+    async compactNow(target) {
+      assert.equal(target, agent)
+      order.push('compact')
+      return null
+    },
+  }
+  const sessionController = {
+    async prompt() {
+      order.push('prompt')
+      return { accepted: true }
+    },
+  }
+  const { ctx, listeners } = makeMockCtx({
+    persistence: { async list() { return [] } },
+    storageFacility: makeStoreFacility(),
+    sessionController,
+    compaction,
+    agents,
+  })
+  apply(ctx)
+  const listener = (listeners.get('session/event') ?? [])[0]
+  assert.ok(listener)
+  listener(
+    { id: 'session-compact-continue' },
+    { type: 'turn/end', data: { reason: { kind: 'max-tokens' } } },
+  )
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(order, ['idle', 'compact', 'prompt'])
 })

@@ -4,7 +4,8 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  buildDailyMarkdown, dailyReportPath, isValidDateKey, localDateKey, tasksForDate, todayDateKey, writeDailyMarkdown,
+  activeDateKeys, buildDailyMarkdown, buildPeriodSummaryMarkdown, dailyReportPath, isValidDateKey,
+  localDateKey, periodDates, tasksForDate, tasksForPeriod, todayDateKey, writeDailyMarkdown,
 } from '../lib/daily.js'
 
 const localTime = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime()
@@ -76,4 +77,26 @@ test('daily date helpers and report files use a local year/month/day tree', asyn
   const second = await writeDailyMarkdown(root, '2026-12-25', markdown)
   assert.equal(second.written, false)
   assert.equal(second.path, first.path)
+})
+
+test('period helpers cover today, week, month and the summary overview', () => {
+  const now = new Date(2026, 11, 25, 20)
+  assert.deepEqual(periodDates('today', now), ['2026-12-25'])
+  assert.deepEqual(periodDates('week', now), [
+    '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25',
+  ])
+  const month = periodDates('month', now)
+  assert.equal(month[0], '2026-12-01')
+  assert.equal(month.at(-1), '2026-12-25')
+  assert.equal(month.length, 25)
+  assert.deepEqual(periodDates('all', now), [])
+  const tasks = sampleTasks()
+  assert.equal(tasksForPeriod(tasks, 'today', now).length, 2)
+  assert.equal(tasksForPeriod(tasks, 'week', now).length, 3)
+  assert.equal(tasksForPeriod(tasks, 'month', now).length, 3)
+  assert.deepEqual(activeDateKeys(tasks), ['2026-12-24', '2026-12-25'])
+  const summary = buildPeriodSummaryMarkdown(tasks, 'week', { now })
+  assert.match(summary, /^# 2026-12-21 ~ 2026-12-25 工作概览/)
+  assert.match(summary, /周期：本周，共 3 个任务/)
+  assert.match(summary, /- 任务数：3/)
 })

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import {
-  buildPromptTasks, buildTask, compareTasksByLatestPrompt, createSummary, foldEvent, foldEvents, isBlank,
+  AUTO_CONTINUE_RPC_PREFIX, buildPromptTasks, buildTask, compareTasksByLatestPrompt, createSummary, foldEvent, foldEvents, isBlank,
   readSessionFile, scanSessionRoot, streamTiming, tokensPerSecond, deriveStatus, STATUS,
 } from '../lib/core.js'
 
@@ -333,6 +333,41 @@ test('running and live flags plus error/cancelled/interrupted statuses', () => {
   assert.equal(deriveStatus(s), STATUS.CANCELLED)
   foldEvent(s, { type: 'turn/end', seq: 4, time: 5, data: { turn: 1, reason: { kind: 'interrupted' } } })
   assert.equal(deriveStatus(s), STATUS.INTERRUPTED)
+  foldEvent(s, { type: 'turn/end', seq: 5, time: 6, data: { turn: 1, reason: { kind: 'max-tokens' } } })
+  assert.equal(deriveStatus(s), STATUS.INCOMPLETE)
+  assert.equal(buildTask(s).error, null)
+  foldEvent(s, { type: 'turn/end', seq: 6, time: 7, data: { turn: 1, reason: { kind: 'blocked' } } })
+  assert.equal(deriveStatus(s), STATUS.ERROR)
+  assert.equal(buildTask(s).error, 'turn was blocked')
+})
+
+test('host auto-continue messages continue the same task', () => {
+  const summary = createSummary({ id: 's-auto-continue', createdAt: 1 })
+  foldEvents(summary, [
+    turnStart(0, 1, 900),
+    userEvent(1, '写一个长文', 1000),
+    assistantEvent(2, 'self', 'm1', 10),
+    turnEnd(3, 1, 'max-tokens', 1100),
+  ])
+  assert.equal(buildPromptTasks(summary).length, 1)
+  assert.equal(buildPromptTasks(summary)[0].status, STATUS.INCOMPLETE)
+  foldEvents(summary, [
+    turnStart(4, 2, 1200),
+    {
+      type: 'user/message', seq: 5, time: 1300,
+      data: {
+        content: [{ type: 'text', text: 'continue' }],
+        source: { kind: 'user', rpcId: `${AUTO_CONTINUE_RPC_PREFIX}test` },
+      },
+    },
+    assistantEvent(6, 'self', 'm1', 20, 1400),
+    turnEnd(7, 2, 'completed', 1500),
+  ])
+  const tasks = buildPromptTasks(summary)
+  assert.equal(tasks.length, 1)
+  assert.equal(tasks[0].status, STATUS.IDLE)
+  assert.equal(tasks[0].prompt, '写一个长文')
+  assert.equal(tasks[0].usage.total, 30)
 })
 
 test('a pending approval has its own status until it is decided', () => {
