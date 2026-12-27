@@ -531,6 +531,69 @@ test('host summarizes the selected period into the tasks-daily session', async (
   }
 })
 
+test('host resolves summary-session cwd through a 0.4 workspace environment', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-workspace-env-'))
+  const dailyDir = join(root, 'tasks-daily')
+  const previous = process.env.DSH_TASKS_DAILY_DIR
+  process.env.DSH_TASKS_DAILY_DIR = dailyDir
+  try {
+    const calls = { create: 0, cwd: null, prompts: [] }
+    const attached = []
+    const mainDirectory = join(root, 'workspace-main')
+    const workspace = {
+      defaultEnvironmentId: 'env-main',
+      sessionIds: [],
+      async attachSession(sessionId) {
+        attached.push(sessionId)
+        this.sessionIds.push(sessionId)
+      },
+    }
+    const workspaceRegistry = {
+      list: () => [workspace],
+      environments: {
+        mainDirectory(id) {
+          assert.equal(id, 'env-main')
+          return mainDirectory
+        },
+      },
+    }
+    const sessionController = {
+      async create({ cwd }) {
+        calls.create += 1
+        calls.cwd = cwd
+        return { sessionId: 'session-workspace-summary' }
+      },
+      async rename() {},
+      async prompt(request) {
+        calls.prompts.push(request)
+      },
+    }
+    const { ctx, routes } = makeMockCtx({
+      persistence: { async list() { return [] } },
+      storageFacility: makeStoreFacility(),
+      sessionController,
+      workspaceRegistry,
+    })
+    apply(ctx, { dailyDir: { get: () => dailyDir } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const response = await routes[0].fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'summarizePeriod', period: 'today' }),
+    }))
+    const json = await response.json()
+    assert.equal(response.status, 200)
+    assert.equal(json.ok, true)
+    assert.equal(calls.create, 1)
+    assert.equal(calls.cwd, mainDirectory)
+    assert.deepEqual(attached, ['session-workspace-summary'])
+    assert.equal(calls.prompts.length, 1)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
+    else process.env.DSH_TASKS_DAILY_DIR = previous
+  }
+})
+
 test('host updates boolean plugin configuration through setConfig', async () => {
   const { ctx, routes, services } = makeMockCtx({
     persistence: { async list() { return [] } },
