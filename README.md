@@ -64,7 +64,7 @@ dsh plugin --profile web remove dsh-tasks
 ```
 
 
-Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (uses the built-in `node:zlib` Zstandard decoder).
+Requirements: dsh `>=0.3.0-rc.1 <0.5.0`, Node `>=22` (uses the built-in `node:zlib` Zstandard decoder).
 
 ## Configuration
 

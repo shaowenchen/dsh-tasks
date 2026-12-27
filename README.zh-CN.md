@@ -58,7 +58,7 @@ dsh plugin --profile web add github:shaowenchen/dsh-tasks
 dsh plugin --profile web remove dsh-tasks
 ```
 
-要求：dsh `>=0.3.0-rc.1 <0.4.0`，Node `>=22`（使用内置的 `node:zlib` Zstandard 解码器）。
+要求：dsh `>=0.3.0-rc.1 <0.5.0`，Node `>=22`（使用内置的 `node:zlib` Zstandard 解码器）。
 
 ## 配置
 
