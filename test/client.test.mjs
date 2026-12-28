@@ -1356,7 +1356,7 @@ test('collapsed live overlay icon can be dragged without expanding', async () =>
   }
 })
 
-test('collapsing right-aligns the icon and expanding clamps inside the viewport', async () => {
+test('collapsing right-aligns the icon and expanding opens upward inside the viewport', async () => {
   const positionKey = 'dsh-tasks.live-panel.position'
   dom.window.localStorage.removeItem(positionKey)
   const previousWidth = Object.getOwnPropertyDescriptor(dom.window, 'innerWidth')
@@ -1395,8 +1395,11 @@ test('collapsing right-aligns the icon and expanding clamps inside the viewport'
     await act(async () => click(fab))
     const panel = container.querySelector('.dskt-live')
     assert.ok(panel)
-    assert.equal(panel.style.left, '492px')
-    assert.equal(panel.style.top, '192px')
+    assert.equal(panel.style.left, 'auto')
+    assert.equal(panel.style.top, 'auto')
+    assert.equal(panel.style.right, '8px')
+    assert.equal(panel.style.bottom, '52px')
+    assert.equal(panel.style.maxHeight, '540px')
   } finally {
     prototype.getBoundingClientRect = originalRect
     if (previousWidth) Object.defineProperty(dom.window, 'innerWidth', previousWidth)
