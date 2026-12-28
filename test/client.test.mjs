@@ -1783,6 +1783,15 @@ test('conversation tasks view filters and summarizes the current session', async
   })
   const { container } = await renderSessionView({ data, sessionId: 'sess-1' })
   assert.equal(container.querySelectorAll('.dskt-session-card').length, 6)
+  const costCards = [...container.querySelectorAll('.dskt-session-cost')]
+  assert.equal(costCards.length, 4)
+  assert.deepEqual(costCards.map((card) => card.querySelector('.dskt-session-cost-period').textContent), ['今天', '本周', '本月', '全部'])
+  assert.match(costCards[3].textContent, /6\.0K/)
+  assert.match(costCards[3].textContent, /时长/)
+  assert.match(costCards[3].textContent, /模型调用/)
+  assert.match(costCards[3].textContent, /工具/)
+  assert.match(costCards[3].textContent, /轮/)
+  assert.match(costCards[3].textContent, /步/)
   assert.equal(container.querySelectorAll('.dskt-session .dskt-task').length, 2)
   assert.equal(container.querySelectorAll('.dskt-session .dskt-modelrow').length, 1)
   const text = container.textContent
@@ -1794,7 +1803,7 @@ test('conversation tasks view filters and summarizes the current session', async
   assert.match(text, /完成率 50%/)
   assert.match(text, /模型生成速度/)
   assert.ok(container.querySelector('.dskt-session .dskt-timeline'))
-  assert.match(container.querySelector('.dskt-session-section-head').textContent, /时间轴/)
+  assert.match(container.querySelector('.dskt-session > .dskt-session-section-head').textContent, /时间轴/)
   assert.match(container.querySelector('.dskt-session .dskt-hourmeta').textContent, /时长/)
 })
 
