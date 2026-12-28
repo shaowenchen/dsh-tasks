@@ -123,7 +123,7 @@ On narrow screens the main Tasks panel stacks the overview cards, gives the char
 
 ### Conversation Tasks view
 
-Every conversation has a **Tasks** view beside the Chat and Trajectory views, controlled by the `conversationTasks` switch; when disabled the tab is hidden. It uses the same layout and visual style as the main Tasks panel — overview cards, time-range cost row, chart, toolbar, filters and timeline — but scoped to the prompt tasks of the current session and its subagent descendants (following each task's `parentSession` chain). The conversation view starts with all periods and statuses selected. The time-range cost row summarizes Today, This week, This month and All with task count, tokens (input/output/cached), duration, model calls, tool calls, turns and steps. Inline approval and subagent titles keep the same behavior as the main Tasks panel.
+Every conversation has a **Tasks** view beside the Chat and Trajectory views, controlled by the `conversationTasks` switch; when disabled the tab is hidden. It uses the same layout and visual style as the main Tasks panel — overview cards, time-range cost row, chart, toolbar, filters and timeline — but scoped to the prompt tasks of the current session and its subagent descendants (following each task's `parentSession` chain). The conversation view starts with all periods and statuses selected.  Inline approval and subagent titles keep the same behavior as the main Tasks panel.
 
 ### Live tasks overlay
 
