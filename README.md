@@ -118,7 +118,7 @@ A bar chart above the toolbar shows one bar per time bucket for the selected per
 
 ### Mobile layout
 
-On narrow screens the main Tasks panel stacks the overview cards, gives the chart metrics a full-width segmented row, turns the toolbar into full-width rows, and compacts the timeline, task cards, error/warning banners, model rows and scheduled section. The conversation Tasks view collapses to a single column on phones and compacts its stats, model rows and timeline, while the configuration dialog and floating panel use tighter mobile spacing, full-width inputs and safe-area insets.
+Action controls across the panel, toolbar, cards and floating overlay are icon-only with English `aria-label`/hover tooltips; the configuration dialog keeps its text **Save** action. On narrow screens the main Tasks panel stacks the overview cards, gives the chart metrics a full-width segmented row, turns the toolbar into full-width rows, and compacts the timeline, task cards, error/warning banners, model rows and scheduled section. The conversation Tasks view collapses to a single column on phones and compacts its stats, model rows and timeline, while the configuration dialog and floating panel use tighter mobile spacing, full-width inputs and safe-area insets.
 
 ### Conversation Tasks view
 

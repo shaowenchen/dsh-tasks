@@ -742,6 +742,36 @@ test('the UI hides note editing while the API payload retains notes', async () =
   assert.equal(posts.some((p) => p.op === 'setNote'), false)
 })
 
+test('action controls are icon-only with English hover labels', async () => {
+  const { container } = await renderPanel()
+  const tabs = [...container.querySelectorAll('.dskt-tab')]
+  assert.equal(tabs.length, 4)
+  for (const tab of tabs) {
+    assert.equal(tab.textContent.trim(), '')
+    assert.ok(tab.querySelector('svg'))
+    assert.ok(tab.getAttribute('aria-label'))
+  }
+  const metrics = [...container.querySelectorAll('.dskt-chart-metric')]
+  assert.equal(metrics.length, 4)
+  for (const metric of metrics) {
+    assert.equal(metric.textContent.trim(), '')
+    assert.ok(metric.querySelector('svg'))
+    assert.ok(metric.getAttribute('aria-label'))
+    assert.ok(metric.getAttribute('title'))
+  }
+  const summary = container.querySelector('.dskt-summary-btn')
+  assert.equal(summary.textContent.trim(), '')
+  assert.equal(summary.getAttribute('aria-label'), 'Summarize')
+  assert.ok(summary.querySelector('svg'))
+  assert.equal(container.querySelector('.dskt-gear-btn').getAttribute('aria-label'), 'Settings')
+  assert.equal(container.querySelector('.dskt-select').getAttribute('aria-label'), 'Filter by status')
+  assert.equal(container.querySelector('.dskt-switch').textContent.trim(), '')
+  assert.equal(container.querySelector('.dskt-switch-input').getAttribute('aria-label'), 'Floating panel')
+  const textButtons = [...container.querySelectorAll('button:not(.dskt-statuschip)')]
+    .filter((button) => button.textContent.trim())
+  assert.deepEqual(textButtons.map((button) => button.className), [])
+})
+
 test('search filters by title and shows empty state', async () => {
   const { container } = await renderPanel()
   const search = container.querySelector('.dskt-search')
@@ -807,8 +837,8 @@ test('task cards omit open-session actions while the right chevron still opens t
   assert.equal(card.querySelector('.dskt-toggle'), null)
   assert.equal(card.querySelector('.dskt-detail'), null)
   const icon = card.querySelector('.dskt-iconbtn')
-  assert.equal(icon.getAttribute('title'), '打开')
-  assert.equal(icon.getAttribute('aria-label'), '打开')
+  assert.equal(icon.getAttribute('title'), 'Open')
+  assert.equal(icon.getAttribute('aria-label'), 'Open')
   await act(async () => click(icon))
   assert.deepEqual(opened, ['sess-1'])
 })
@@ -877,7 +907,7 @@ test('awaiting approval has its own status chip and shows in the Running view', 
   assert.match(card.textContent, /实现任务面板/)
   assert.match(card.querySelector('.dskt-badge').textContent, /待审批/)
   const chips = [...container.querySelectorAll('.dskt-statuschip')]
-  const approvalChip = chips.find((chip) => chip.textContent.includes('待审批'))
+  const approvalChip = chips.find((chip) => chip.getAttribute('data-status') === 'approval')
   assert.ok(approvalChip)
   assert.equal(approvalChip.querySelector('b').textContent, '1')
   const runningChip = chips.find((chip) => chip.getAttribute('data-tone') === 'brand')
@@ -923,7 +953,7 @@ test('approval task answers its pending approval inline from the task card', asy
   assert.match(card.querySelector('.dskt-approval').textContent, /工具 bash 请求审批/)
   assert.match(card.querySelector('.dskt-approval').textContent, /needs write access/)
   let buttons = [...card.querySelectorAll('.dskt-approval button')]
-  assert.deepEqual(buttons.map((button) => button.textContent), ['拒绝', '允许'])
+  assert.deepEqual(buttons.map((button) => button.getAttribute('aria-label')), ['Reject', 'Allow'])
   await act(async () => click(buttons[1]))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   assert.deepEqual(answers, ['allowed-once'])
@@ -934,7 +964,7 @@ test('approval task answers its pending approval inline from the task card', asy
     for (const listener of [...listeners]) listener()
   })
   buttons = [...container.querySelectorAll('.dskt-approval button')]
-  assert.deepEqual(buttons.map((button) => button.textContent), ['拒绝', '允许'])
+  assert.deepEqual(buttons.map((button) => button.getAttribute('aria-label')), ['Reject', 'Allow'])
   await act(async () => click(buttons[0]))
   assert.deepEqual(answers, ['allowed-once', 'rejected'])
   assert.equal(container.querySelector('.dskt-approval'), null)
@@ -977,7 +1007,7 @@ test('live tasks overlay shows only running and approval tasks and answers appro
   assert.deepEqual(items.map((item) => item.getAttribute('data-status')), ['approval', 'running'])
   assert.doesNotMatch(overlay.textContent, /出错的任务/)
   const buttons = [...items[0].querySelectorAll('.dskt-approval button')]
-  assert.deepEqual(buttons.map((button) => button.textContent), ['拒绝', '允许'])
+  assert.deepEqual(buttons.map((button) => button.getAttribute('aria-label')), ['Reject', 'Allow'])
   await act(async () => click(buttons[1]))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   assert.deepEqual(answers, ['allowed-once'])
@@ -1066,7 +1096,7 @@ test('live overlay toggles server-side auto-approval through plugin config', asy
   const { container } = await renderOverlay({ data, uiSession, fetchImpl })
   const toggle = container.querySelector('.dskt-live-auto')
   assert.ok(toggle)
-  assert.equal(toggle.getAttribute('aria-label'), '自动审批')
+  assert.equal(toggle.getAttribute('aria-label'), 'Auto-approve')
   assert.ok(toggle.querySelector('svg'))
   assert.equal(toggle.getAttribute('aria-checked'), 'false')
   assert.deepEqual(answers, [])
@@ -1075,8 +1105,8 @@ test('live overlay toggles server-side auto-approval through plugin config', asy
   })
   const help = container.querySelector('.dskt-live-auto-help')
   assert.ok(help)
-  assert.match(help.textContent, /自动审批/)
-  assert.match(help.textContent, /开启后自动允许需要审批的任务/)
+  assert.match(help.textContent, /Auto-approve/)
+  assert.match(help.textContent, /Allow pending approval tasks automatically/)
   await act(async () => {
     toggle.dispatchEvent(new dom.window.MouseEvent('mouseout', {
       bubbles: true,
@@ -1148,8 +1178,8 @@ test('unpinned live overlay auto-minimizes after 10 seconds unless pinned', asyn
     })
     const help = container.querySelector('.dskt-live-auto-help')
     assert.ok(help)
-    assert.match(help.textContent, /固定展开/)
-    assert.match(help.textContent, /10 秒/)
+    assert.match(help.textContent, /Pin open/)
+    assert.match(help.textContent, /10 seconds/)
     await act(async () => {
       pin.dispatchEvent(new dom.window.MouseEvent('mouseout', {
         bubbles: true,
@@ -1255,7 +1285,7 @@ test('collapsing the live tasks overlay shows an icon that expands the panel aga
   const approvalItem = items.find((item) => item.getAttribute('data-status') === 'approval')
   assert.ok(approvalItem)
   const buttons = [...approvalItem.querySelectorAll('.dskt-approval button')]
-  assert.deepEqual(buttons.map((button) => button.textContent), ['拒绝', '允许'])
+  assert.deepEqual(buttons.map((button) => button.getAttribute('aria-label')), ['Reject', 'Allow'])
   assert.equal(buttons[0].disabled, false)
 })
 
@@ -1585,7 +1615,7 @@ test('gear opens plugin configuration modal with dailyDir and saves it', async (
   await act(async () => click(save))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   assert.deepEqual(mutations.at(-1), [{ op: 'set', path: ['dailyDir'], value: '/tmp/record' }])
-  const close = modal.querySelector('button[aria-label="关闭"]')
+  const close = modal.querySelector('button[aria-label="Close"]')
   assert.ok(close)
   await act(async () => click(close))
   assert.equal(container.querySelector('.dskt-config-modal'), null)
@@ -1875,10 +1905,10 @@ test('the scheduled tasks section keeps its own collapse control', async () => {
   const { container } = await renderPanel()
   const button = container.querySelector('.dskt-section-head .dskt-toggle')
   assert.ok(button)
-  assert.equal(button.textContent, '收起详情')
+  assert.equal(button.getAttribute('aria-label'), 'Hide details')
   await act(async () => click(button))
   assert.equal(container.querySelector('.dskt-sched'), null)
-  assert.equal(button.textContent, '展开详情')
+  assert.equal(button.getAttribute('aria-label'), 'Show details')
 })
 
 test('period filters use the prompt timestamp even for running tasks', async () => {
@@ -2014,7 +2044,7 @@ test('delta badges animate by direction and respect reduced motion', async () =>
   assert.match(css, /\.dskt-delta-down\{[^}]*animation-name:dskt-delta-down/)
   assert.match(css, /@keyframes dskt-delta-up\{/)
   assert.match(css, /@keyframes dskt-delta-down\{/)
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{\.dskt-delta\{animation:none\}\}/)
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{[^}]*\.dskt-delta[^}]*animation:none/)
 })
 
 test('hour anchors include the date outside Today', async () => {
