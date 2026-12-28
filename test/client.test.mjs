@@ -125,7 +125,7 @@ test.afterEach(async () => {
   dom.window.document.body.innerHTML = ''
 })
 
-async function renderPanel({ data = payload(), fetchImpl, workspace, uiSession, configForms } = {}) {
+async function renderPanel({ data = payload(), fetchImpl, workspace, uiSession, configForms, layout } = {}) {
   const posts = []
   const state = { data }
   const fetcher = fetchImpl ?? (async (url, init) => {
@@ -141,7 +141,7 @@ async function renderPanel({ data = payload(), fetchImpl, workspace, uiSession, 
     return { ok: true, status: 200, json: async () => state.data }
   })
   const { plugin } = setup({ fetchImpl: fetcher })
-  const host = makeHost({ workspace, uiSession, configForms })
+  const host = makeHost({ workspace, uiSession, configForms, layout })
   hosts.push(host)
   plugin.apply(host.ctx)
   assert.ok(host.registrations.some((r) => r.slot === 'sidebar.panellist' && r.options.id === 'tasks'))
@@ -744,6 +744,19 @@ test('the UI hides note editing while the API payload retains notes', async () =
   assert.doesNotMatch(container.textContent, /📝|复查一下/)
   assert.match(state.data.tasks[0].note, /复查一下/)
   assert.equal(posts.some((p) => p.op === 'setNote'), false)
+})
+
+test('action controls keep their visible text labels', async () => {
+  const { container } = await renderPanel({ layout: { selectPanel() {} } })
+  assert.equal(container.querySelector('.dskt-head-actions .dskt-btn').textContent.trim(), '返回会话')
+  assert.deepEqual([...container.querySelectorAll('.dskt-tab')].map((el) => el.textContent), ['今天', '本周', '本月', '全部'])
+  assert.deepEqual(
+    [...container.querySelectorAll('.dskt-chart-metric')].map((el) => el.textContent),
+    ['任务', 'Tokens', '时长', '调用'],
+  )
+  assert.equal(container.querySelector('.dskt-summary-btn').textContent, '总结')
+  assert.equal(container.querySelector('.dskt-select').value, 'running')
+  assert.ok([...container.querySelectorAll('.dskt-statuschip')].some((el) => el.textContent.includes('运行中')))
 })
 
 test('search filters by title and shows empty state', async () => {
@@ -1589,11 +1602,13 @@ test('gear opens plugin configuration modal with dailyDir and saves it', async (
   await act(async () => setInputValue(input, '/tmp/record'))
   const save = modal.querySelector('.dskt-config-save')
   assert.equal(save.disabled, false)
+  assert.equal(save.textContent, '保存')
   await act(async () => click(save))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   assert.deepEqual(mutations.at(-1), [{ op: 'set', path: ['dailyDir'], value: '/tmp/record' }])
   const close = modal.querySelector('button[aria-label="关闭"]')
   assert.ok(close)
+  assert.equal(close.textContent, '×')
   await act(async () => click(close))
   assert.equal(container.querySelector('.dskt-config-modal'), null)
 })
