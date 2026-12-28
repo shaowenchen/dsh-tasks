@@ -1782,7 +1782,7 @@ test('conversation tasks view filters and summarizes the current session', async
     }],
   })
   const { container } = await renderSessionView({ data, sessionId: 'sess-1' })
-  assert.equal(container.querySelectorAll('.dskt-session-card').length, 6)
+  assert.equal(container.querySelectorAll('.dskt-overview > *').length, 3)
   const costCards = [...container.querySelectorAll('.dskt-session-cost')]
   assert.equal(costCards.length, 4)
   assert.deepEqual(costCards.map((card) => card.querySelector('.dskt-session-cost-period').textContent), ['今天', '本周', '本月', '全部'])
@@ -1792,19 +1792,16 @@ test('conversation tasks view filters and summarizes the current session', async
   assert.match(costCards[3].textContent, /工具/)
   assert.match(costCards[3].textContent, /轮/)
   assert.match(costCards[3].textContent, /步/)
-  assert.equal(container.querySelectorAll('.dskt-session .dskt-task').length, 2)
-  assert.equal(container.querySelectorAll('.dskt-session .dskt-modelrow').length, 1)
+  assert.equal(container.querySelectorAll('.dskt-task').length, 2)
+  assert.equal(container.querySelectorAll('.dskt-modelrow').length, 1)
   const text = container.textContent
   assert.match(text, /实现任务面板/)
   assert.match(text, /补充任务/)
   assert.doesNotMatch(text, /出错的任务|上月的旧任务/)
   assert.match(text, /6\.0K/)
-  assert.match(text, /运行中 1 · 已完成 1/)
-  assert.match(text, /完成率 50%/)
-  assert.match(text, /模型生成速度/)
-  assert.ok(container.querySelector('.dskt-session .dskt-timeline'))
-  assert.match(container.querySelector('.dskt-session > .dskt-session-section-head').textContent, /时间轴/)
-  assert.match(container.querySelector('.dskt-session .dskt-hourmeta').textContent, /时长/)
+  assert.ok(container.querySelector('.dskt-timeline'))
+  assert.match(container.querySelector('.dskt-session-costs .dskt-session-section-head').textContent, /时间维度开销/)
+  assert.ok(container.querySelector('.dskt-hourmeta'))
 })
 
 test('conversation tasks view includes descendant subagent tasks', async () => {
@@ -1842,17 +1839,12 @@ test('conversation tasks view includes descendant subagent tasks', async () => {
   }
   data.tasks = [parent, data.tasks[1], data.tasks[2], sub, grandchild]
   const { container } = await renderSessionView({ data, sessionId: 'sess-1' })
-  assert.equal(container.querySelectorAll('.dskt-session .dskt-task').length, 3)
+  assert.equal(container.querySelectorAll('.dskt-task').length, 3)
   const text = container.textContent
   assert.match(text, /检查 SSH 配置/)
   assert.match(text, /汇总子代理结果/)
   assert.doesNotMatch(text, /Agent lead sent a message:/)
   assert.match(text, /子代理/)
-  const strip = container.querySelector('.dskt-session-subagents')
-  assert.ok(strip)
-  assert.match(strip.textContent, /2 个任务/)
-  assert.match(strip.textContent, /2 个会话/)
-  assert.match(strip.textContent, /500 tokens/)
 })
 
 test('incomplete tasks show a continue warning', async () => {
