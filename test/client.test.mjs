@@ -65,8 +65,12 @@ function makeHost({ workspace, uiSession, layout, configForms } = {}) {
     slots: {
       inject(name, callback) { return callback() },
       register(options, component) {
-        registrations.push({ options, component, slot: options.name })
-        return () => {}
+        const record = { options, component, slot: options.name }
+        registrations.push(record)
+        return () => {
+          const index = registrations.indexOf(record)
+          if (index >= 0) registrations.splice(index, 1)
+        }
       },
     },
   }
@@ -151,7 +155,7 @@ async function renderPanel({ data = payload(), fetchImpl, workspace, uiSession, 
     root.render(React.createElement(mainReg.component, {}))
   })
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
-  return { container, root, posts, state }
+  return { container, root, posts, state, host }
 }
 
 async function renderOverlay({ data = payload(), uiSession, layout, slotProps, fetchImpl, pinned = true, workspace } = {}) {
@@ -1513,7 +1517,7 @@ test('plugin row config page toggles the floating task panel', async () => {
     root.render(React.createElement(reg.component, { view: 'page', form }))
   })
   const checkboxes = [...container.querySelectorAll('.dskt-config-check')]
-  assert.equal(checkboxes.length, 6)
+  assert.equal(checkboxes.length, 7)
   const checkbox = checkboxes[0]
   assert.ok(checkbox)
   assert.equal(checkbox.checked, true)
@@ -1616,12 +1620,47 @@ test('floating switch saves plugin configuration', async () => {
   }
   const { container } = await renderPanel({ data, fetchImpl })
   const switches = [...container.querySelectorAll('.dskt-switch-input')]
-  assert.equal(switches.length, 1)
-  assert.equal(switches[0].checked, true)
-  await act(async () => { switches[0].click() })
+  assert.equal(switches.length, 2)
+  const floatingSwitch = switches.find((input) => input.closest('.dskt-switch').textContent.includes('悬浮面板'))
+  assert.ok(floatingSwitch)
+  assert.equal(floatingSwitch.checked, true)
+  await act(async () => { floatingSwitch.click() })
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   assert.deepEqual(posts, [{ op: 'setConfig', key: 'floatingPanel', value: false }])
   assert.equal(container.querySelectorAll('.dskt-switch-input')[0].checked, false)
+})
+
+test('conversation Tasks view is controlled by the conversation switch', async () => {
+  let config = { floatingPanel: true, conversationTasks: true }
+  const data = payload()
+  data.config = { ...config }
+  const posts = []
+  const fetchImpl = async (url, init) => {
+    if (init && init.method === 'POST') {
+      const body = JSON.parse(init.body)
+      posts.push(body)
+      if (body.op === 'setConfig') config = { ...config, [body.key]: body.value }
+      return { ok: true, status: 200, json: async () => ({ ...data, config }) }
+    }
+    return { ok: true, status: 200, json: async () => ({ ...data, config }) }
+  }
+  const { container, host } = await renderPanel({ data, fetchImpl })
+  const hasView = () => host.registrations.some((r) => r.slot === 'conversation.view' && r.options.id === 'tasks')
+  assert.equal(hasView(), true)
+  const conversationSwitch = [...container.querySelectorAll('.dskt-switch-input')]
+    .find((input) => input.closest('.dskt-switch').textContent.includes('会话 Tasks'))
+  assert.ok(conversationSwitch)
+  await act(async () => { conversationSwitch.click() })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(posts, [{ op: 'setConfig', key: 'conversationTasks', value: false }])
+  assert.equal(hasView(), false)
+  await act(async () => { conversationSwitch.click() })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(posts, [
+    { op: 'setConfig', key: 'conversationTasks', value: false },
+    { op: 'setConfig', key: 'conversationTasks', value: true },
+  ])
+  assert.equal(hasView(), true)
 })
 
 test('summary button summarizes today, week and month and opens the tasks-daily session', async () => {

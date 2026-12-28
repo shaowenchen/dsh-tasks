@@ -68,7 +68,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.5.0`, Node `>=22` (uses the built-in `node:zl
 
 ## Configuration
 
-Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in the DeepSeek Harness Web UI, or press the gear button in the Tasks toolbar to open the same configuration in a dialog. The plugin row exposes six live boolean fields (the floating-panel fields are enabled by default; `autoApprove` is off by default) and an optional `dailyDir` string:
+Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in the DeepSeek Harness Web UI, or press the gear button in the Tasks toolbar to open the same configuration in a dialog. The plugin row exposes seven live boolean fields (the floating-panel fields and `conversationTasks` are enabled by default; `autoApprove` is off by default) and an optional `dailyDir` string:
 
 | Field | Default | Controls |
 |---|---|---|
@@ -78,6 +78,7 @@ Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in
 | `floatingPlugins` | `true` | Floating panel on the Plugins page |
 | `floatingOther` | `true` | Floating panel on other pages (Tasks, Automation tasks, Files, and so on) |
 | `autoApprove` | `false` | Host-side auto-approval: answer pending approval requests with **Allow once** without a browser page |
+| `conversationTasks` | `true` | Show the Tasks view in conversations; turn it off to hide the Tasks tab |
 | `dailyDir` | `""` | Directory for Record daily Markdown files; empty uses `$DSH_HOME/tasks-daily` (an absolute, `~/`, or DSH_HOME-relative path is accepted) |
 
 Changes are saved immediately and take effect on the next polling cycle. The floating panel can also be dragged by its header; its position is stored in the browser's local storage.
@@ -122,7 +123,7 @@ On narrow screens the main Tasks panel stacks the overview cards, gives the char
 
 ### Conversation Tasks view
 
-Every conversation has a **Tasks** view beside the Chat and Trajectory views. It lists the prompt tasks belonging to the current session and to its subagent descendants (following each task's `parentSession` chain), and summarizes them with six cards: task count (with completion rate and a status distribution bar), tokens (total plus input/output/cached and cache share), duration (total, average, activity span and longest task), model output speed (average and live, with model count and calls), per-task average (tokens per task, per turn and per call), and tools & turns (tool calls, turns, steps, average tools per task and open todos). A model section below the cards lists each model with a token-share bar, token total, call count and average output speed. A subagent strip shows the subagent task count, tokens, duration and session count when descendants exist. A timeline below that groups the tasks by local day and hour; each day/hour header shows task count, tokens and duration, and every task is shown as a full task card, including inline approval when that session has a pending approval. The timeline header summarizes the number of active days, active hours and tasks. Subagent cards strip the `Agent lead sent a message:` prefix so their first meaningful line is shown as the title and prompt.
+Every conversation has a **Tasks** view beside the Chat and Trajectory views, controlled by the `conversationTasks` switch; when disabled the tab is hidden. It lists the prompt tasks belonging to the current session and to its subagent descendants (following each task's `parentSession` chain), and summarizes them with six cards: task count (with completion rate and a status distribution bar), tokens (total plus input/output/cached and cache share), duration (total, average, activity span and longest task), model output speed (average and live, with model count and calls), per-task average (tokens per task, per turn and per call), and tools & turns (tool calls, turns, steps, average tools per task and open todos). A model section below the cards lists each model with a token-share bar, token total, call count and average output speed. A subagent strip shows the subagent task count, tokens, duration and session count when descendants exist. A timeline below that groups the tasks by local day and hour; each day/hour header shows task count, tokens and duration, and every task is shown as a full task card, including inline approval when that session has a pending approval. The timeline header summarizes the number of active days, active hours and tasks. Subagent cards strip the `Agent lead sent a message:` prefix so their first meaningful line is shown as the title and prompt.
 
 ### Live tasks overlay
 

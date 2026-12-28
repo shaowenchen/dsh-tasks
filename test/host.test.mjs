@@ -356,6 +356,7 @@ test('host snapshot exposes the live floating panel configuration', async () => 
   assert.equal(payload.config.floatingOther, true)
   assert.equal(payload.config.dailyAuto, true)
   assert.equal(payload.config.autoApprove, false)
+  assert.equal(payload.config.conversationTasks, true)
   enabled = false
   payload = await (await routes[0].fetch(new Request('http://local/api/dsh.tasks?refresh=1'))).json()
   assert.equal(payload.config.floatingPanel, false)
@@ -622,6 +623,20 @@ test('host updates boolean plugin configuration through setConfig', async () => 
   assert.equal(json.config.floatingPanel, false)
   assert.equal(json.config.dailyAuto, true)
   assert.deepEqual(saved, [{ entry: { id: 'dsh-tasks' }, config: { floatingPanel: false, dailyAuto: true } }])
+
+  const conversation = await route.fetch(new Request('http://local/api/dsh.tasks', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ op: 'setConfig', key: 'conversationTasks', value: false }),
+  }))
+  assert.equal(conversation.status, 200)
+  const conversationJson = await conversation.json()
+  assert.equal(conversationJson.ok, true)
+  assert.equal(conversationJson.config.conversationTasks, false)
+  assert.deepEqual(saved.at(-1), {
+    entry: { id: 'dsh-tasks' },
+    config: { floatingPanel: true, dailyAuto: true, conversationTasks: false },
+  })
 
   const badKey = await route.fetch(new Request('http://local/api/dsh.tasks', {
     method: 'POST',

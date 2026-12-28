@@ -62,7 +62,7 @@ dsh plugin --profile web remove dsh-tasks
 
 ## 配置
 
-在 DeepSeek Harness Web UI 中打开 **Plugins → Tasks → 配置**（Tasks 行的配置页），或点击 Tasks 工具栏中的齿轮按钮，在弹窗中打开同一份配置。该插件行提供 6 个实时生效的布尔字段（悬浮面板相关字段默认开启；`autoApprove` 默认关闭）以及可选的 `dailyDir` 字符串：
+在 DeepSeek Harness Web UI 中打开 **Plugins → Tasks → 配置**（Tasks 行的配置页），或点击 Tasks 工具栏中的齿轮按钮，在弹窗中打开同一份配置。该插件行提供 7 个实时生效的布尔字段（悬浮面板相关字段和 `conversationTasks` 默认开启；`autoApprove` 默认关闭）以及可选的 `dailyDir` 字符串：
 
 | 字段 | 默认值 | 作用 |
 |---|---|---|
@@ -72,6 +72,7 @@ dsh plugin --profile web remove dsh-tasks
 | `floatingPlugins` | `true` | 在 Plugins 页面显示悬浮面板 |
 | `floatingOther` | `true` | 在其他页面显示悬浮面板（Tasks、Automation tasks、Files 等） |
 | `autoApprove` | `false` | 由 Host 自动审批：无需浏览器页面，直接按 **允许一次** 处理待审批请求 |
+| `conversationTasks` | `true` | 在会话中显示 Tasks 视图；关闭后隐藏会话中的 Tasks 标签 |
 | `dailyDir` | `""` | Record 每日 Markdown 文件目录；留空使用 `$DSH_HOME/tasks-daily`（支持绝对路径、`~/` 路径，或相对 DSH_HOME 的路径） |
 
 修改会立即保存，并在下一次轮询时生效。悬浮面板也可以通过标题栏拖动；位置保存在浏览器的本地存储中。
@@ -116,7 +117,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 
 ### 会话内的 Tasks 视图
 
-每个会话在 Chat 和 Trajectory 视图旁都有一个 **Tasks** 视图。它列出属于当前会话及其子代理后代会话（沿每个任务的 `parentSession` 链）的 Prompt 任务，并用六张卡片汇总：任务数（含完成率和状态分布条）、Tokens（总量以及输入/输出/缓存和缓存占比）、时长（总计、平均、活动跨度和最长任务）、模型生成速度（平均与实时，含模型数量和调用次数）、每任务平均（每任务、每轮和每调用的 token 数），以及工具与轮次（工具调用、轮次、步骤、平均每任务工具数和未完成待办）。卡片下方的模型区会列出每个模型的 token 占比条、token 总量、调用次数和平均输出速度。存在子代理任务时，还会显示一条子代理汇总，包含任务数、Tokens、时长和会话数。模型区下方的时间轴按本地日期和小时分组展示任务；每一天和每个小时段的标题显示任务数、Tokens 和时长，每项任务都是完整任务卡片，在该会话有待审批请求时也支持内联审批。时间轴标题还会汇总活动天数、活动小时段数和任务数。子代理任务卡会去掉 `Agent lead sent a message:` 前缀，把第一行有意义的任务内容作为标题和 Prompt 展示。
+每个会话在 Chat 和 Trajectory 视图旁都有一个 **Tasks** 视图，可通过 `conversationTasks` 开关控制；关闭后该标签会自动隐藏。它列出属于当前会话及其子代理后代会话（沿每个任务的 `parentSession` 链）的 Prompt 任务，并用六张卡片汇总：任务数（含完成率和状态分布条）、Tokens（总量以及输入/输出/缓存和缓存占比）、时长（总计、平均、活动跨度和最长任务）、模型生成速度（平均与实时，含模型数量和调用次数）、每任务平均（每任务、每轮和每调用的 token 数），以及工具与轮次（工具调用、轮次、步骤、平均每任务工具数和未完成待办）。卡片下方的模型区会列出每个模型的 token 占比条、token 总量、调用次数和平均输出速度。存在子代理任务时，还会显示一条子代理汇总，包含任务数、Tokens、时长和会话数。模型区下方的时间轴按本地日期和小时分组展示任务；每一天和每个小时段的标题显示任务数、Tokens 和时长，每项任务都是完整任务卡片，在该会话有待审批请求时也支持内联审批。时间轴标题还会汇总活动天数、活动小时段数和任务数。子代理任务卡会去掉 `Agent lead sent a message:` 前缀，把第一行有意义的任务内容作为标题和 Prompt 展示。
 
 ### 实时任务悬浮面板
 
