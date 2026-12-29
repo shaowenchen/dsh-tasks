@@ -476,6 +476,16 @@ test('Models panel wraps model name and values when space is limited', async () 
   assert.match(css, /\.dskt-modelrow-val\{[^}]*flex-wrap:wrap/)
 })
 
+test('responsive CSS adds safe-area padding, full prompt text and touch targets', async () => {
+  const { container } = await renderPanel()
+  const css = container.ownerDocument.getElementById('dsh-tasks-styles').textContent
+  assert.match(css, /\.dskt-page\{padding:14px max\(16px,env\(safe-area-inset-right\)\)/)
+  assert.match(css, /\.dskt-prompt\{display:block;-webkit-line-clamp:unset/)
+  assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-btn\{height:40px\}/)
+  assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-statuschip\{min-height:40px\}/)
+  assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-config-input,\.dskt-config-save\{height:40px\}/)
+})
+
 test('model panel speed ignores historical averages while task cards keep the end-state average', async () => {
   const data = payload()
   data.tasks[0].status = 'idle'
