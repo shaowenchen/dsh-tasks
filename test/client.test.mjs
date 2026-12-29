@@ -1595,71 +1595,19 @@ test('plugin row config page toggles the floating task panel', async () => {
   assert.deepEqual(mutations.at(-1), [{ op: 'set', path: ['dailyDir'], value: '/notes/daily' }])
 })
 
-test('gear opens plugin configuration modal with dailyDir and saves it', async () => {
-  const mutations = []
-  let snapshot = {
-    status: 'ready',
-    writable: true,
-    revision: 0,
-    value: { dailyDir: '' },
-  }
-  const listeners = new Set()
-  const form = {
-    getSnapshot: () => snapshot,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    mutate: (ops) => {
-      mutations.push(ops)
-      const op = ops[0]
-      if (op && op.op === 'set' && op.path[0] === 'dailyDir') {
-        snapshot = {
-          ...snapshot,
-          revision: snapshot.revision + 1,
-          value: { ...snapshot.value, dailyDir: op.value },
-        }
-        for (const listener of listeners) listener()
-      }
-      return Promise.resolve(true)
-    },
-  }
-  let requestedId = null
-  const configForms = {
-    get(id) {
-      requestedId = id
-      return form
-    },
-    describe: () => ({ namespaces: [] }),
-  }
-  const { container } = await renderPanel({ configForms })
-  const gear = container.querySelector('.dskt-gear-btn')
-  assert.ok(gear)
-  await act(async () => click(gear))
-  assert.equal(requestedId, 'dsh-tasks')
-  const modal = container.querySelector('.dskt-config-modal')
-  assert.ok(modal)
-  assert.match(modal.textContent, /Record 输出目录/)
-  const input = modal.querySelector('.dskt-config-input')
-  assert.ok(input)
-  await act(async () => setInputValue(input, '/tmp/record'))
-  const save = modal.querySelector('.dskt-config-save')
-  assert.equal(save.disabled, false)
-  assert.equal(save.textContent, '保存')
-  await act(async () => click(save))
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.deepEqual(mutations.at(-1), [{ op: 'set', path: ['dailyDir'], value: '/tmp/record' }])
-  const close = modal.querySelector('button[aria-label="关闭"]')
-  assert.ok(close)
-  assert.equal(close.textContent, '×')
-  await act(async () => click(close))
-  assert.equal(container.querySelector('.dskt-config-modal'), null)
-})
-
-test('toolbar exposes the config gear without inline switches', async () => {
+test('toolbar has no config gear or inline switches', async () => {
   const { container } = await renderPanel()
   assert.equal(container.querySelectorAll('.dskt-switch').length, 0)
-  assert.ok(container.querySelector('.dskt-gear-btn'))
+  assert.equal(container.querySelector('.dskt-gear-btn'), null)
+  assert.ok(container.querySelector('.dskt-select'))
+})
+
+test('status select uses the custom dropdown style', async () => {
+  const { container } = await renderPanel()
+  const css = container.ownerDocument.getElementById('dsh-tasks-styles').textContent
+  assert.match(css, /\.dskt-select\{[^}]*appearance:none/)
+  assert.match(css, /\.dskt-select\{[^}]*background-image:url\("data:image\/svg\+xml/)
+  assert.match(css, /\.dskt-select:focus\{[^}]*box-shadow:0 0 0 3px/)
 })
 
 test('summary button summarizes today, week and month and opens the tasks-daily session', async () => {

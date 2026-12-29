@@ -68,7 +68,7 @@ Requirements: dsh `>=0.3.0-rc.1 <0.5.0`, Node `>=22` (uses the built-in `node:zl
 
 ## Configuration
 
-Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in the DeepSeek Harness Web UI, or press the gear button in the Tasks toolbar to open the same configuration in a dialog. The plugin row exposes seven live boolean fields (the floating-panel fields and `conversationTasks` are enabled by default; `autoApprove` is off by default) and an optional `dailyDir` string:
+Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in the DeepSeek Harness Web UI. The plugin row exposes seven live boolean fields (the floating-panel fields and `conversationTasks` are enabled by default; `autoApprove` is off by default) and an optional `dailyDir` string:
 
 | Field | Default | Controls |
 |---|---|---|
@@ -83,7 +83,7 @@ Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in
 
 Changes are saved immediately and take effect on the next polling cycle. The floating panel can also be dragged by its header; its position is stored in the browser's local storage.
 
-The toolbar keeps the configuration gear; `Floating panel` and `Conversation Tasks` are toggled from the plugin configuration page/dialog. Daily Markdown recording is always on.
+The toolbar has no configuration button; `Floating panel` and `Conversation Tasks` are toggled from the plugin configuration page. Daily Markdown recording is always on.
 
 ## Daily work log
 
@@ -119,7 +119,7 @@ A bar chart above the toolbar shows one bar per time bucket for the selected per
 
 ### Mobile layout
 
-On narrow screens the main Tasks panel stacks the overview cards, gives the chart metrics a full-width segmented row, turns the toolbar into full-width rows, and compacts the timeline, task cards, error/warning banners, model rows and scheduled section. The conversation Tasks view collapses to a single column on phones and compacts its stats, model rows and timeline, while the configuration dialog and floating panel use tighter mobile spacing, full-width inputs and safe-area insets.
+On narrow screens the main Tasks panel stacks the overview cards, gives the chart metrics a full-width segmented row, turns the toolbar into full-width rows, and compacts the timeline, task cards, error/warning banners, model rows and scheduled section. The conversation Tasks view collapses to a single column on phones and compacts its stats, model rows and timeline, while the plugin configuration page and floating panel use tighter mobile spacing, full-width inputs and safe-area insets.
 
 ### Conversation Tasks view
 
