@@ -107,7 +107,7 @@ Press **Summary** in the Tasks toolbar to summarize **Today**, **This week**, an
 
 The overview has three side-by-side panels. Row membership and cumulative token/call totals follow the selected period and search; the Models speed column directly sums the live rates of all running sessions. The panel opens with **Running** selected (which also includes tasks awaiting approval); choosing another status narrows the timeline without changing the overview. Choosing All again shows every status.
 
-- **Tasks** (left): click a status chip to show that many matching tasks. Click it again to show all statuses; the selected status chip is placed first and the **Total** chip follows it. The status dropdown follows the same selection.
+- **Tasks** (left): click a status chip to filter the timeline to that status; click it again to show all statuses. The large count shows the selected status's task count, and the **Total** chip (always last) shows all matching tasks. The status dropdown follows the same selection.
 - **Tokens** (middle): total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
@@ -123,7 +123,7 @@ On narrow screens the main Tasks panel stacks the overview cards, gives the char
 
 ### Conversation Tasks view
 
-Every conversation has a **Tasks** view beside the Chat and Trajectory views, controlled by the `conversationTasks` switch; when disabled the tab is hidden. It uses the same layout and visual style as the main Tasks panel — overview cards, chart, toolbar, filters and timeline — but scoped to the prompt tasks of the current session and its subagent descendants (following each task's `parentSession` chain). The conversation view starts with all periods and statuses selected.  Inline approval and subagent titles keep the same behavior as the main Tasks panel.
+Every conversation has a **Tasks** view beside the Chat and Trajectory views, controlled by the `conversationTasks` switch; when disabled the tab is hidden. It uses the same layout and visual style as the main Tasks panel — overview cards, chart, toolbar, filters and timeline — but scoped to the prompt tasks of the current session and its subagent descendants (following each task's `parentSession` chain). The conversation view starts with all periods selected and the Running status selected.  Inline approval and subagent titles keep the same behavior as the main Tasks panel.
 
 ### Live tasks overlay
 

@@ -854,16 +854,16 @@ test('clicking a status chip filters the task list and toggles back', async () =
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   const chips = () => [...container.querySelectorAll('.dskt-statuschip')]
   assert.equal(chips()[0].getAttribute('data-status'), 'running')
-  assert.equal(chips()[1].getAttribute('data-total'), 'true')
-  assert.equal(chips()[1].querySelector('b').textContent, '3')
+  assert.equal(chips().at(-1).getAttribute('data-total'), 'true')
+  assert.equal(chips().at(-1).querySelector('b').textContent, '3')
   const errorChip = chips().find((el) => el.getAttribute('data-tone') === 'error')
   assert.ok(errorChip, 'status chip rendered')
   await act(async () => click(errorChip))
   assert.equal(container.querySelectorAll('.dskt-task').length, 1)
   assert.match(container.querySelector('.dskt-task').textContent, /出错的任务/)
   assert.equal(container.querySelector('.dskt-statuschip[data-active="true"]').getAttribute('data-tone'), 'error')
-  assert.equal(chips()[0].getAttribute('data-status'), 'error')
-  assert.equal(chips()[1].getAttribute('data-total'), 'true')
+  assert.equal(chips()[0].getAttribute('data-status'), 'running')
+  assert.equal(chips().at(-1).getAttribute('data-total'), 'true')
   // Clicking one status must not change other status counts; all chips stay clickable.
   const countOf = (tone) => {
     const el = chips().find((chip) => chip.getAttribute('data-tone') === tone)
@@ -888,6 +888,25 @@ test('clicking a status chip filters the task list and toggles back', async () =
   assert.equal(container.querySelector('.dskt-select').value, 'error')
   assert.equal(container.querySelectorAll('.dskt-task').length, 0)
   assert.match(container.textContent, /当前筛选条件下没有任务/)
+})
+
+test('task status statistic shows the selected status count and Total stays last', async () => {
+  const data = payload()
+  data.tasks[1].status = 'running'
+  const { container } = await renderPanel({ data })
+  await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  const card = container.querySelector('.dskt-taskspanel')
+  const value = () => card.querySelector('.dskt-stat-value').textContent.trim()
+  assert.equal(value(), '2')
+  const chips = [...card.querySelectorAll('.dskt-statuschip')]
+  assert.equal(chips.at(-1).getAttribute('data-total'), 'true')
+  assert.equal(chips.at(-1).querySelector('b').textContent, '3')
+  const errorChip = chips.find((chip) => chip.getAttribute('data-tone') === 'error')
+  await act(async () => click(errorChip))
+  assert.equal(value(), '1')
+  await act(async () => click(chips.at(-1)))
+  assert.equal(value(), '3')
+  assert.equal(card.querySelector('.dskt-statuschip[data-active="true"]').getAttribute('data-total'), 'true')
 })
 
 test('awaiting approval has its own status chip and shows in the Running view', async () => {
@@ -1787,6 +1806,7 @@ test('conversation tasks view filters and summarizes the current session', async
     }],
   })
   const { container } = await renderSessionView({ data, sessionId: 'sess-1' })
+  await act(async () => click(container.querySelector('.dskt-statuschip[data-total="true"]')))
   assert.equal(container.querySelectorAll('.dskt-overview > *').length, 3)
   assert.equal(container.querySelectorAll('.dskt-task').length, 2)
   assert.equal(container.querySelectorAll('.dskt-modelrow').length, 1)
@@ -1834,6 +1854,7 @@ test('conversation tasks view includes descendant subagent tasks', async () => {
   }
   data.tasks = [parent, data.tasks[1], data.tasks[2], sub, grandchild]
   const { container } = await renderSessionView({ data, sessionId: 'sess-1' })
+  await act(async () => click(container.querySelector('.dskt-statuschip[data-total="true"]')))
   assert.equal(container.querySelectorAll('.dskt-task').length, 3)
   const text = container.textContent
   assert.match(text, /检查 SSH 配置/)
@@ -1846,6 +1867,7 @@ test('incomplete tasks show a continue warning', async () => {
   const data = payload()
   data.tasks[0].status = 'incomplete'
   const { container } = await renderSessionView({ data, sessionId: 'sess-1' })
+  await act(async () => click(container.querySelector('.dskt-statuschip[data-total="true"]')))
   const card = container.querySelector('.dskt-task[data-status="incomplete"]')
   assert.ok(card)
   assert.match(card.textContent, /待继续/)
