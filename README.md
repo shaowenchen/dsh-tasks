@@ -107,7 +107,7 @@ Press **Summary** in the Tasks toolbar to summarize **Today**, **This week**, an
 
 The overview has three side-by-side panels. Row membership and cumulative token/call totals follow the selected period and search; the Models speed column directly sums the live rates of all running sessions. The panel opens with **Running** selected (which also includes tasks awaiting approval); choosing another status narrows the timeline without changing the overview. Choosing All again shows every status.
 
-- **Tasks** (left): click a status chip to filter the timeline to that status; click it again to show all statuses. The large count shows the selected status's task count, and the **Total** chip (always last) shows all matching tasks. The status dropdown follows the same selection.
+- **Tasks** (left): click a status chip to filter the timeline to that status; click it again to show all statuses. The card title names the selected status, the large count shows that status's task count, and the **Total** chip (always last) shows all matching tasks. The status dropdown follows the same selection.
 - **Tokens** (middle): total, input, output, **Cached** (cache read + cache write) and cache share
 - **Models**: model count, token usage bar and call count per model
 
