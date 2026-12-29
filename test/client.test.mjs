@@ -758,7 +758,8 @@ test('the UI hides note editing while the API payload retains notes', async () =
 
 test('action controls keep their visible text labels', async () => {
   const { container } = await renderPanel({ layout: { selectPanel() {} } })
-  assert.equal(container.querySelector('.dskt-head-actions .dskt-btn').textContent.trim(), '返回会话')
+  assert.equal(container.querySelector('.dskt-head-actions'), null)
+  assert.doesNotMatch(container.textContent, /返回会话/)
   assert.deepEqual([...container.querySelectorAll('.dskt-tab')].map((el) => el.textContent), ['今天', '本周', '本月', '全部'])
   assert.deepEqual(
     [...container.querySelectorAll('.dskt-chart-metric')].map((el) => el.textContent),
