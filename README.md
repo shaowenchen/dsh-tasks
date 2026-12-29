@@ -83,7 +83,7 @@ Open **Plugins → Tasks → configure** (the Tasks row's configuration page) in
 
 Changes are saved immediately and take effect on the next polling cycle. The floating panel can also be dragged by its header; its position is stored in the browser's local storage.
 
-The Tasks panel toolbar also provides a quick switch for `floatingPanel` (**Floating panel**); daily Markdown recording is always on.
+The toolbar keeps the configuration gear; `Floating panel` and `Conversation Tasks` are toggled from the plugin configuration page/dialog. Daily Markdown recording is always on.
 
 ## Daily work log
 

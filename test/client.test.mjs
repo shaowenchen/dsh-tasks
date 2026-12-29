@@ -1566,9 +1566,12 @@ test('plugin row config page toggles the floating task panel', async () => {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   await act(async () => { checkboxes[1].click() })
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  await act(async () => { checkboxes[6].click() })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   assert.deepEqual(mutations, [
     [{ op: 'set', path: ['floatingPanel'], value: false }],
     [{ op: 'set', path: ['floatingHome'], value: false }],
+    [{ op: 'set', path: ['conversationTasks'], value: false }],
   ])
   const input = container.querySelector('.dskt-config-input')
   assert.ok(input)
@@ -1641,69 +1644,10 @@ test('gear opens plugin configuration modal with dailyDir and saves it', async (
   assert.equal(container.querySelector('.dskt-config-modal'), null)
 })
 
-test('floating switch saves plugin configuration', async () => {
-  const posts = []
-  let config = {
-    floatingPanel: true,
-    floatingHome: true,
-    floatingConversation: true,
-    floatingPlugins: true,
-    floatingOther: true,
-  }
-  const data = payload()
-  data.config = { ...config }
-  const fetchImpl = async (url, init) => {
-    if (init && init.method === 'POST') {
-      const body = JSON.parse(init.body)
-      posts.push(body)
-      if (body.op === 'setConfig') config = { ...config, [body.key]: body.value }
-      return { ok: true, status: 200, json: async () => ({ ok: true, config }) }
-    }
-    return { ok: true, status: 200, json: async () => ({ ...data, config }) }
-  }
-  const { container } = await renderPanel({ data, fetchImpl })
-  const switches = [...container.querySelectorAll('.dskt-switch-input')]
-  assert.equal(switches.length, 2)
-  const floatingSwitch = switches.find((input) => input.closest('.dskt-switch').textContent.includes('悬浮面板'))
-  assert.ok(floatingSwitch)
-  assert.equal(floatingSwitch.checked, true)
-  await act(async () => { floatingSwitch.click() })
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.deepEqual(posts, [{ op: 'setConfig', key: 'floatingPanel', value: false }])
-  assert.equal(container.querySelectorAll('.dskt-switch-input')[0].checked, false)
-})
-
-test('conversation Tasks view is controlled by the conversation switch', async () => {
-  let config = { floatingPanel: true, conversationTasks: true }
-  const data = payload()
-  data.config = { ...config }
-  const posts = []
-  const fetchImpl = async (url, init) => {
-    if (init && init.method === 'POST') {
-      const body = JSON.parse(init.body)
-      posts.push(body)
-      if (body.op === 'setConfig') config = { ...config, [body.key]: body.value }
-      return { ok: true, status: 200, json: async () => ({ ...data, config }) }
-    }
-    return { ok: true, status: 200, json: async () => ({ ...data, config }) }
-  }
-  const { container, host } = await renderPanel({ data, fetchImpl })
-  const hasView = () => host.registrations.some((r) => r.slot === 'conversation.view' && r.options.id === 'tasks')
-  assert.equal(hasView(), true)
-  const conversationSwitch = [...container.querySelectorAll('.dskt-switch-input')]
-    .find((input) => input.closest('.dskt-switch').textContent.includes('会话 Tasks'))
-  assert.ok(conversationSwitch)
-  await act(async () => { conversationSwitch.click() })
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.deepEqual(posts, [{ op: 'setConfig', key: 'conversationTasks', value: false }])
-  assert.equal(hasView(), false)
-  await act(async () => { conversationSwitch.click() })
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.deepEqual(posts, [
-    { op: 'setConfig', key: 'conversationTasks', value: false },
-    { op: 'setConfig', key: 'conversationTasks', value: true },
-  ])
-  assert.equal(hasView(), true)
+test('toolbar exposes the config gear without inline switches', async () => {
+  const { container } = await renderPanel()
+  assert.equal(container.querySelectorAll('.dskt-switch').length, 0)
+  assert.ok(container.querySelector('.dskt-gear-btn'))
 })
 
 test('summary button summarizes today, week and month and opens the tasks-daily session', async () => {

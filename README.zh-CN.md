@@ -77,7 +77,7 @@ dsh plugin --profile web remove dsh-tasks
 
 修改会立即保存，并在下一次轮询时生效。悬浮面板也可以通过标题栏拖动；位置保存在浏览器的本地存储中。
 
-Tasks 面板工具栏还提供一个快捷开关：`floatingPanel`（**悬浮面板**）；每日 Markdown 记录始终开启。
+工具栏只保留配置齿轮；**悬浮面板** 和 **会话 Tasks** 开关在插件配置页/配置弹窗中操作；每日 Markdown 记录始终开启。
 
 ## 每日工作记录
 
