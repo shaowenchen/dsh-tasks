@@ -482,7 +482,8 @@ test('responsive CSS adds safe-area padding, full prompt text and touch targets'
   assert.match(css, /\.dskt-page\{padding:14px max\(16px,env\(safe-area-inset-right\)\)/)
   assert.match(css, /\.dskt-prompt\{display:block;-webkit-line-clamp:unset/)
   assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-btn\{height:40px\}/)
-  assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-statuschip\{min-height:40px\}/)
+  assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-statuschip\{min-height:30px\}/)
+  assert.match(css, /\.dskt-statuschip::before\{[^}]*top:-6px;bottom:-6px\}/)
   assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-config-input,\.dskt-config-save\{height:40px\}/)
 })
 
