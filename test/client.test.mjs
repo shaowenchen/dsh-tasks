@@ -853,12 +853,17 @@ test('clicking a status chip filters the task list and toggles back', async () =
   const { container } = await renderPanel()
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
   const chips = () => [...container.querySelectorAll('.dskt-statuschip')]
+  assert.equal(chips()[0].getAttribute('data-status'), 'running')
+  assert.equal(chips()[1].getAttribute('data-total'), 'true')
+  assert.equal(chips()[1].querySelector('b').textContent, '3')
   const errorChip = chips().find((el) => el.getAttribute('data-tone') === 'error')
   assert.ok(errorChip, 'status chip rendered')
   await act(async () => click(errorChip))
   assert.equal(container.querySelectorAll('.dskt-task').length, 1)
   assert.match(container.querySelector('.dskt-task').textContent, /出错的任务/)
   assert.equal(container.querySelector('.dskt-statuschip[data-active="true"]').getAttribute('data-tone'), 'error')
+  assert.equal(chips()[0].getAttribute('data-status'), 'error')
+  assert.equal(chips()[1].getAttribute('data-total'), 'true')
   // Clicking one status must not change other status counts; all chips stay clickable.
   const countOf = (tone) => {
     const el = chips().find((chip) => chip.getAttribute('data-tone') === tone)
