@@ -815,6 +815,7 @@ test('action controls keep their visible text labels', async () => {
 
 test('manual todo tasks render with done and delete actions', async () => {
   const posts = []
+  const opened = []
   const data = payload()
   data.tasks = [todoTask(), ...data.tasks]
   const fetchImpl = async (url, init) => {
@@ -824,7 +825,8 @@ test('manual todo tasks render with done and delete actions', async () => {
     }
     return { ok: true, status: 200, json: async () => data }
   }
-  const { container, host } = await renderPanel({ data, fetchImpl })
+  const workspace = { openSession(id) { opened.push(id) } }
+  const { container, host } = await renderPanel({ data, fetchImpl, workspace })
   assert.equal(typeof host.services.dshTasks.addTodo, 'function')
   assert.equal(host.services.dshTasks.describe().service, 'dshTasks')
   assert.ok(container.querySelector('.dskt-statuschip[data-status="todo"]'))
@@ -857,6 +859,19 @@ test('manual todo tasks render with done and delete actions', async () => {
   assert.deepEqual(posts[4], { op: 'updateTodo', id: 'todo:2', patch: { done: true } })
   await host.services.dshTasks.deleteTodo('todo:2')
   assert.deepEqual(posts[5], { op: 'deleteTodo', id: 'todo:2' })
+  await act(async () => click(container.querySelector('.dskt-todo-assign')))
+  const modal = container.querySelector('.dskt-assign-modal')
+  assert.ok(modal)
+  assert.match(modal.textContent, /实现任务面板/)
+  assert.ok(modal.querySelector('.dskt-assign-new'))
+  const target = [...modal.querySelectorAll('.dskt-assign-session')]
+    .find((button) => !button.classList.contains('dskt-assign-new'))
+  assert.ok(target)
+  await act(async () => click(target))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)) })
+  assert.deepEqual(posts[6], { op: 'assignTodo', id: 'todo:1', sessionId: 'sess-1' })
+  assert.deepEqual(opened, ['sess-1'])
+  assert.equal(container.querySelector('.dskt-assign-modal'), null)
 })
 
 test('search filters by title and shows empty state', async () => {

@@ -180,12 +180,14 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 
 手动待办保存在 `dsh_tasks_plugin` 存储域的 `todos` 表中，在 Tasks 时间线里以 `type: "todo"` 展示。未完成待办的状态为 `todo`；标记完成后状态变为 `idle`，同时保留待办类型。卡片提供文字按钮用于完成/重新打开和删除；如果待办带有 `sessionId`，还提供打开会话按钮。
 
+要把待办放到某个会话里完成，点击卡片上的 **发送到会话**。弹窗会列出当前 Tasks 数据里的最近会话（支持搜索）以及 **新建会话**。发送后，Host 会把待办标题和说明作为排队中的 Prompt 发给目标会话，把待办关联到该 `sessionId`，刷新列表并打开目标会话。选择 **新建会话** 时，Host 会在工作区中创建会话（待办带有可用 `cwd` 时优先使用该目录），以待办标题命名并发送 Prompt。
+
 其他插件可以通过以下任入口添加待办：
 
-- **Host 服务**：`ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title: '待办标题' }))`；同时提供 `listTodos()`、`updateTodo(id, patch)`、`deleteTodo(id)`。只有 `title` 必填；`note`、`cwd`、`sessionId`、`source` 都是可选元数据（只有需要关联会话时才传 `sessionId`）。
-- **Client 服务**：浏览器插件可同样注入 `dshTasks`，其 `addTodo`/`listTodos`/`updateTodo`/`deleteTodo` 会调用 `/api/dsh.tasks`。
-- **HTTP API**：`POST /api/dsh.tasks` 使用 `{ "op": "addTodo", "title": "待办标题" }`（可选 `note`、`cwd`、`sessionId`、`source`，或传 `todo` 对象），以及 `listTodos`、`updateTodo`、`deleteTodo`。
-- **Agent 工具**：`task_manage` 的 `addTodo`、`listTodos`、`updateTodo`、`deleteTodo` 动作。
+- **Host 服务**：`ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title: '待办标题' }))`；同时提供 `listTodos()`、`updateTodo(id, patch)`、`deleteTodo(id)`、`assignTodo(id, sessionId?)`。只有 `title` 必填；`note`、`cwd`、`sessionId`、`source` 都是可选元数据（只有需要关联会话时才传 `sessionId`）。
+- **Client 服务**：浏览器插件可同样注入 `dshTasks`，其 `addTodo`/`listTodos`/`updateTodo`/`deleteTodo`/`assignTodo` 会调用 `/api/dsh.tasks`。
+- **HTTP API**：`POST /api/dsh.tasks` 使用 `{ "op": "addTodo", "title": "待办标题" }`（可选 `note`、`cwd`、`sessionId`、`source`，或传 `todo` 对象），以及 `listTodos`、`updateTodo`、`deleteTodo`、`assignTodo`（`{ "op": "assignTodo", "todoId", "sessionId"? }`）。
+- **Agent 工具**：`task_manage` 的 `addTodo`、`listTodos`、`updateTodo`、`deleteTodo`、`assignTodo` 动作。
 
 调用方可在运行时用 `scope.dshTasks.describe()`（或 `POST /api/dsh.tasks` 传 `{ "op": "describe" }`）查看接口说明；插件详情页会展示本 README，Agent 则直接从 `task_manage` 的 schema 看到动作说明。
 
@@ -194,7 +196,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 Host 会注册面向模型的 `task_manage` 工具。note 操作仍可通过该工具和 HTTP API 使用；Tasks UI 不展示或编辑 note。
 
 ```
-action: list | note | refresh | writeDaily | addTodo | listTodos | updateTodo | deleteTodo
+action: list | note | refresh | writeDaily | addTodo | listTodos | updateTodo | deleteTodo | assignTodo
   list      可选：period week|month|all、status、limit
   note:     id、note
   refresh:  强制重新扫描会话日志
@@ -203,6 +205,7 @@ action: list | note | refresh | writeDaily | addTodo | listTodos | updateTodo | 
   listTodos: 读取手动待办
   updateTodo: todoId，可选 title、note、cwd、sessionId、source、done
   deleteTodo: todoId
+  assignTodo: todoId，可选 sessionId（省略则新建会话）
 ```
 
 ## CLI（离线）
@@ -224,7 +227,7 @@ dsh-tasks daily [--date YYYY-MM-DD] [--json]
 Host 在 `/api` 通道上注册一个需要认证的精确 Fetch 路由：
 
 - `GET /api/dsh.tasks`（加 `?refresh=1` 强制重新扫描）—— 返回 `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
-- `POST /api/dsh.tasks` —— body 为 `{ op: "setNote", id, note }`、`{ op: "refresh" }`、`{ op: "writeDaily", date? }`、`{ op: "addTodo", title, note?, cwd?, sessionId?, source?, done? }`、`{ op: "listTodos" }`、`{ op: "updateTodo", todoId, patch }`、`{ op: "deleteTodo", todoId }`、`{ op: "summarizePeriod", period, status?, search? }`、`{ op: "summarizePeriods" }` 或 `{ op: "setConfig", key, value }`；setNote 返回刷新后的 payload 并附带 `updated`，writeDaily 返回 `{ ok, daily: { date, path, tasks, written } }`，setConfig 返回 `{ ok, config }`
+- `POST /api/dsh.tasks` —— body 为 `{ op: "setNote", id, note }`、`{ op: "refresh" }`、`{ op: "writeDaily", date? }`、`{ op: "addTodo", title, note?, cwd?, sessionId?, source?, done? }`、`{ op: "listTodos" }`、`{ op: "updateTodo", todoId, patch }`、`{ op: "deleteTodo", todoId }`、`{ op: "assignTodo", todoId, sessionId? }`、`{ op: "summarizePeriod", period, status?, search? }`、`{ op: "summarizePeriods" }` 或 `{ op: "setConfig", key, value }`；setNote 返回刷新后的 payload 并附带 `updated`，writeDaily 返回 `{ ok, daily: { date, path, tasks, written } }`，setConfig 返回 `{ ok, config }`
 
 Notes 保存在 `dsh_tasks_plugin` 存储域（`$DSH_HOME/storages/dsh_tasks_plugin.json`）中，按会话 id 存储，因此同一会话内的所有 Prompt 任务共享同一条 note；如果存在旧版元数据字段，会保持原样不动。
 

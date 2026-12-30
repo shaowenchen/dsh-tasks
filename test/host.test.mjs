@@ -203,7 +203,7 @@ test('host plugin serves GET snapshot, notes and tool through /api/dsh.tasks', a
   // Tool: note/list; retired actions are no longer in the schema.
   const tool = tools.get('task_manage')
   assert.deepEqual(tool.parameters.properties.action.enum, [
-    'list', 'note', 'refresh', 'writeDaily', 'addTodo', 'listTodos', 'updateTodo', 'deleteTodo',
+    'list', 'note', 'refresh', 'writeDaily', 'addTodo', 'listTodos', 'updateTodo', 'deleteTodo', 'assignTodo',
   ])
   assert.equal('tag' in tool.parameters.properties, false)
   assert.equal('tags' in tool.parameters.properties, false)
@@ -296,6 +296,81 @@ test('host persists manual todos and exposes them through API, tool and service'
     assert.equal((await services.dshTasks.listTodos()).length, 2)
     const toolDeleted = await tool.execute({ action: 'deleteTodo', todoId: toolAdded.todo.id })
     assert.equal(toolDeleted.deleted, true)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
+    else process.env.DSH_TASKS_DAILY_DIR = previous
+  }
+})
+
+test('host assigns a todo to an existing or new session', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-todo-assign-'))
+  const dailyDir = join(root, 'tasks-daily')
+  const previous = process.env.DSH_TASKS_DAILY_DIR
+  process.env.DSH_TASKS_DAILY_DIR = dailyDir
+  try {
+    const calls = { prompts: [], created: [], renamed: [], attached: [] }
+    const sessionController = {
+      async create({ cwd }) {
+        calls.created.push(cwd)
+        return { sessionId: 'session-todo-new' }
+      },
+      async rename(request) {
+        calls.renamed.push(request)
+      },
+      async prompt(request) {
+        calls.prompts.push(request)
+      },
+    }
+    const workspace = {
+      path: join(root, 'Workspaces'),
+      sessionIds: [],
+      async attachSession(sessionId) {
+        calls.attached.push(sessionId)
+        this.sessionIds.push(sessionId)
+      },
+    }
+    const { ctx, routes, tools, services } = makeMockCtx({
+      persistence: { async list() { return [] } },
+      storageFacility: makeStoreFacility(),
+      sessionController,
+      workspaceRegistry: { list: () => [workspace] },
+    })
+    apply(ctx, { dailyDir: { get: () => dailyDir } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const route = routes[0]
+    const post = (body) => route.fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }))
+    const todoCwd = join(root, 'todo-cwd')
+    const todo = await services.dshTasks.addTodo({ title: '实现待办', note: '补充说明', cwd: todoCwd })
+
+    const existing = await (await post({
+      op: 'assignTodo',
+      todoId: todo.id,
+      sessionId: 'session-existing',
+    })).json()
+    assert.equal(existing.ok, true)
+    assert.equal(existing.created, false)
+    assert.equal(existing.sessionId, 'session-existing')
+    assert.equal(existing.todo.sessionId, 'session-existing')
+    assert.equal(calls.prompts.length, 1)
+    assert.equal(calls.prompts[0].sessionId, 'session-existing')
+    assert.match(calls.prompts[0].content[0].text, /实现待办/)
+    assert.match(calls.prompts[0].content[0].text, /补充说明/)
+    assert.ok(calls.prompts[0].content[0].text.includes(`工作目录：${todoCwd}`))
+
+    const tool = tools.get('task_manage')
+    const fresh = await tool.execute({ action: 'assignTodo', todoId: todo.id })
+    assert.equal(fresh.created, true)
+    assert.equal(fresh.sessionId, 'session-todo-new')
+    assert.equal(fresh.todo.sessionId, 'session-todo-new')
+    assert.deepEqual(calls.created, [todoCwd])
+    assert.deepEqual(calls.renamed, [{ sessionId: 'session-todo-new', title: '实现待办' }])
+    assert.deepEqual(calls.attached, ['session-todo-new'])
+    assert.equal(calls.prompts.length, 2)
+    assert.equal(calls.prompts[1].sessionId, 'session-todo-new')
   } finally {
     if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
     else process.env.DSH_TASKS_DAILY_DIR = previous
