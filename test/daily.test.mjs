@@ -120,3 +120,18 @@ test('status and search filters narrow the Insight input tasks', () => {
   assert.match(filteredSummary, /出错 1/)
   assert.doesNotMatch(filteredSummary, /已完成/)
 })
+
+test('manual todo tasks use the todo status label in daily work logs', () => {
+  const now = new Date(2026, 11, 25, 20)
+  const task = {
+    ...sampleTasks()[0],
+    id: 'todo:1',
+    title: '整理文档',
+    status: 'todo',
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    models: [],
+  }
+  const markdown = buildDailyMarkdown([task], '2026-12-25', { now })
+  assert.match(markdown, /状态：待办 1/)
+  assert.match(markdown, /整理文档/)
+})

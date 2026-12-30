@@ -43,6 +43,7 @@ function makeHost({ workspace, uiSession, layout, configForms } = {}) {
   const locales = new Map()
   const registrations = []
   const disposers = []
+  const services = {}
   const ctx = {
     effect(fn) {
       const dispose = fn()
@@ -55,6 +56,10 @@ function makeHost({ workspace, uiSession, layout, configForms } = {}) {
       if (key === 'layout') return layout
       if (key === 'configForms') return configForms
       return undefined
+    },
+    provide(name, value) {
+      services[name] = value
+      return () => { delete services[name] }
     },
     uiSession,
     locale: {
@@ -74,7 +79,7 @@ function makeHost({ workspace, uiSession, layout, configForms } = {}) {
       },
     },
   }
-  return { ctx, locales, registrations, dispose: () => { while (disposers.length) { try { disposers.pop()() } catch {} } } }
+  return { ctx, locales, registrations, services, dispose: () => { while (disposers.length) { try { disposers.pop()() } catch {} } } }
 }
 
 function payload() {
@@ -107,6 +112,36 @@ function payload() {
         models: [], note: null, prompt: 'x', lastAnswer: null, todo: null,
       },
     ],
+  }
+}
+
+function todoTask(overrides = {}) {
+  const now = Date.now()
+  return {
+    id: 'todo:1',
+    title: '整理文档',
+    cwd: '/repo',
+    status: 'todo',
+    type: 'todo',
+    todoId: 'todo:1',
+    todoDone: false,
+    createdAt: now,
+    updatedAt: now,
+    latestUserPromptAt: now,
+    live: false,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, calls: 0 },
+    models: [],
+    calls: 0,
+    turns: 0,
+    turnsStarted: 0,
+    steps: 0,
+    toolCalls: 0,
+    error: null,
+    prompt: '补 README',
+    promptFull: '补 README',
+    sessionId: 'sess-1',
+    source: 'right-click',
+    ...overrides,
   }
 }
 
@@ -776,6 +811,51 @@ test('action controls keep their visible text labels', async () => {
   assert.equal(actions.querySelector('.dskt-summary-btn').textContent, 'Insights')
   assert.equal(container.querySelector('.dskt-select').value, 'running')
   assert.ok([...container.querySelectorAll('.dskt-statuschip')].some((el) => el.textContent.includes('运行中')))
+})
+
+test('manual todo tasks render with done and delete actions', async () => {
+  const posts = []
+  const data = payload()
+  data.tasks = [todoTask(), ...data.tasks]
+  const fetchImpl = async (url, init) => {
+    if (init && init.method === 'POST') {
+      posts.push(JSON.parse(init.body))
+      return { ok: true, status: 200, json: async () => ({ ok: true }) }
+    }
+    return { ok: true, status: 200, json: async () => data }
+  }
+  const { container, host } = await renderPanel({ data, fetchImpl })
+  assert.equal(typeof host.services.dshTasks.addTodo, 'function')
+  assert.ok(container.querySelector('.dskt-statuschip[data-status="todo"]'))
+  assert.match(
+    [...container.querySelectorAll('.dskt-select option')].map((option) => option.textContent).join(','),
+    /待办/,
+  )
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'todo'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  const card = container.querySelector('.dskt-todo-card')
+  assert.ok(card)
+  assert.match(card.textContent, /整理文档/)
+  assert.match(card.textContent, /补 README/)
+  assert.match(card.textContent, /right-click/)
+  assert.match(card.textContent, /待办/)
+  await act(async () => click(card.querySelector('.dskt-todo-toggle')))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(posts[0], { op: 'updateTodo', id: 'todo:1', patch: { done: true } })
+  await act(async () => click(container.querySelector('.dskt-todo-delete')))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  assert.deepEqual(posts[1], { op: 'deleteTodo', id: 'todo:1' })
+  await host.services.dshTasks.addTodo({ title: '外部待办' })
+  assert.deepEqual(posts[2], { op: 'addTodo', todo: { title: '外部待办' } })
+  await host.services.dshTasks.listTodos()
+  assert.deepEqual(posts[3], { op: 'listTodos' })
+  await host.services.dshTasks.updateTodo('todo:2', { done: true })
+  assert.deepEqual(posts[4], { op: 'updateTodo', id: 'todo:2', patch: { done: true } })
+  await host.services.dshTasks.deleteTodo('todo:2')
+  assert.deepEqual(posts[5], { op: 'deleteTodo', id: 'todo:2' })
 })
 
 test('search filters by title and shows empty state', async () => {

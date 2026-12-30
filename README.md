@@ -168,6 +168,7 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
 - **Subagent sessions**: prompt tasks from subagent/side sessions are independent tasks marked as subagent and linked with `parentSession`; they are not merged into the parent task's counters. For subagents, delegated `agent-message` prompts are treated as the prompt events.
 - **Title**: the session title when present, with `· #N` appended when the session has multiple prompt tasks; otherwise the prompt's first line. The payload also carries `promptFull` (the complete prompt text) for the card tooltip; `prompt` remains a short summary.
 - **Status**: derived from the task's own turns and the live state of the latest turn:
+  - `todo`: a manual to-do added by the user or another plugin; completion moves it to `idle` while keeping `type: "todo"`
   - `running`: the session's agent is running, or the latest turn is open in a live session
   - `approval`: the latest turn is open and has an `approval/asked` event without its matching `approval/decided`
   - `incomplete`: this task's last turn ended with `max-tokens` (the reply hit the output token limit); the host first compacts the session when DSH compaction is available and then sends `continue` for the same task, up to 5 consecutive times. If it still does not complete, the card shows a warning with a hint to send `continue` manually
@@ -175,21 +176,37 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
   - `error`: this task's last turn ended with an error or a blocked/pre-step rejection
   - `cancelled`: this task's last turn was aborted
   - `interrupted`: this task has an open turn without a live agent, or a follow-up prompt superseded it
+
 - **Inline approval**: a task card whose session has a live pending approval shows the tool name and **Reject** / **Allow** buttons. Answering there resolves the pending host approval directly, without opening the conversation; the approval composer in the session reflects the same decision.
 - **Prompt time**: the `user/message` time. Lists, day/hour groups and period filters use this timestamp; the latest prompt task of a session buckets its current live/running state.
 - **Tokens**: summed from `assistant/message` provider `usage` records inside the task's prompt-to-prompt span (input / output / cache read / cache write / total). The "Cached" figure is cache read + cache write.
 - **Models**: every active `provider/model` route used within the task's prompt-to-prompt span, with its own cumulative token totals and call counts for the selected period/search. Models are attributed per `assistant/message`, so switching providers inside a task retains each route with its own totals. No legacy filtering is applied: all provider routes found in the logs are shown, including historical aliases such as `kmd`, `ai-kas`, and `codeplan/deepseek/*`. The Models panel's speed column is different: for each model it directly sums the live rates of all currently running sessions (a sum, not an average), excluding stopped or ended sessions, and omits the speed when no running session has a live sample. The top Models panel shows token totals and live speed only; call counts remain in task-card model chips. Token and call totals remain cumulative. Task-card model chips use the task's live rate when available and otherwise fall back to the historical average `sum(output tokens) / sum(generation seconds)`. Generation time is the span between the first and last timestamped entries in the `assistant/message` stream (reasoning, text and tool-call generation, excluding tool execution). Historical session logs are not modified.
+
+### Manual to-dos and plugin integration
+
+Manual to-dos are stored in the `dsh_tasks_plugin` storage domain (`todos` table) and appear in the Tasks timeline with `type: "todo"`. A pending to-do has status `todo`; marking it done moves it to `idle` while keeping its to-do type. Cards provide text buttons to complete/reopen and delete a to-do, plus an Open button when the to-do carries a `sessionId`.
+
+Other plugins can add to-dos through any of these entry points:
+
+- **Host service**: `ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title, note?, cwd?, sessionId?, source? }))`; also `listTodos()`, `updateTodo(id, patch)`, and `deleteTodo(id)`.
+- **Client service**: browser plugins can inject `dshTasks` the same way; its `addTodo`/`listTodos`/`updateTodo`/`deleteTodo` methods call `/api/dsh.tasks`.
+- **HTTP API**: `POST /api/dsh.tasks` with `{ "op": "addTodo", "title": "...", "note": "...", "cwd": "...", "sessionId": "...", "source": "..." }` (or a `todo` object), plus `listTodos`, `updateTodo`, and `deleteTodo`.
+- **Agent tool**: `task_manage` actions `addTodo`, `listTodos`, `updateTodo`, and `deleteTodo`.
 
 ## Agent tool
 
 The host registers the model-facing `task_manage` tool. The note action remains available through the tool and HTTP API; the Tasks UI does not display or edit notes.
 
 ```
-action: list | note | refresh | writeDaily
+action: list | note | refresh | writeDaily | addTodo | listTodos | updateTodo | deleteTodo
   list      optional: period week|month|all, status, limit
   note:     id, note
   refresh:  force rescan of session logs
   writeDaily: optional date YYYY-MM-DD
+  addTodo:   title, optional note, cwd, sessionId, source, done
+  listTodos: read manual to-dos
+  updateTodo: todoId, optional title, note, cwd, sessionId, source, done
+  deleteTodo: todoId
 ```
 
 ## CLI (offline)
@@ -211,7 +228,7 @@ Data home is `$DSH_HOME` (default `~/.dsh`); override the sessions root with `$D
 The host registers one authenticated exact Fetch route on the `/api` channel:
 
 - `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
-- `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }`, `{ op: "refresh" }`, `{ op: "writeDaily", date? }`, `{ op: "summarizePeriod", period, status?, search? }`, `{ op: "summarizePeriods" }`, or `{ op: "setConfig", key, value }`; setNote returns the refreshed payload plus `updated`, writeDaily returns `{ ok, daily: { date, path, tasks, written } }`, and setConfig returns `{ ok, config }`
+- `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }`, `{ op: "refresh" }`, `{ op: "writeDaily", date? }`, `{ op: "addTodo", title, note?, cwd?, sessionId?, source?, done? }`, `{ op: "listTodos" }`, `{ op: "updateTodo", todoId, patch }`, `{ op: "deleteTodo", todoId }`, `{ op: "summarizePeriod", period, status?, search? }`, `{ op: "summarizePeriods" }`, or `{ op: "setConfig", key, value }`; setNote returns the refreshed payload plus `updated`, writeDaily returns `{ ok, daily: { date, path, tasks, written } }`, and setConfig returns `{ ok, config }`
 
 Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`) and are keyed by session id, so every prompt task in one session shares its note; existing legacy metadata fields, if present, are left untouched.
 

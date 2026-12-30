@@ -162,6 +162,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 - **子代理会话**：子代理/侧边会话产生的 Prompt 任务会作为独立任务展示，标记为子代理，并关联 `parentSession`；它们不会合并到父任务的计数中。对于子代理，委托的 `agent-message` Prompt 也被视为 Prompt 事件。
 - **标题**：存在会话标题时使用会话标题；一个会话有多个 Prompt 任务时附加 `· #N`；否则使用 Prompt 的第一行。payload 还包含 `promptFull`（完整 Prompt 文本）供卡片 tooltip 使用；`prompt` 仍是简短摘要。
 - **状态**：根据任务自身的轮次和最新轮次的实时状态推导：
+  - `todo`：用户或其他插件手动添加的待办；完成后状态变为 `idle`，但保留 `type: "todo"`
   - `running`：会话的 Agent 正在运行，或最新轮次仍在一个活跃会话中打开
   - `approval`：最新轮次已打开，且存在 `approval/asked` 事件而没有配对的 `approval/decided`
   - `incomplete`：任务最后一次轮次以 `max-tokens` 结束（回复触及输出 token 上限）；Host 会先调用 DSH 压缩（若可用）压缩会话，再为同一任务自动发送 `continue`，最多连续 5 次；若仍未完成则卡片显示警告并提示手动发送 `continue`
@@ -169,21 +170,37 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
   - `error`：任务最后一次轮次因错误或被 pre-step 拒绝结束
   - `cancelled`：任务最后一次轮次被中止
   - `interrupted`：任务有一个没有活跃 Agent 的打开轮次，或被后续 Prompt 取代
+
 - **内联审批**：如果会话存在实时待审批请求，对应任务卡片会显示工具名和 **拒绝** / **允许** 按钮。在这里即可直接处理 Host 侧挂起的审批，无需打开会话；会话中的审批输入区会反映同一决定。
 - **Prompt 时间**：即 `user/message` 的时间。列表、按天/小时分组和时段筛选都使用该时间戳；会话最新的 Prompt 任务承载其当前的实时/运行状态。
 - **Tokens**：汇总任务 Prompt 到下一个 Prompt 区间内的 `assistant/message` provider `usage` 记录（输入 / 输出 / 缓存读 / 缓存写 / 总计）。“Cached”是缓存读 + 缓存写。
 - **模型**：任务 Prompt 区间内使用的每个活跃 `provider/model` 路由，都带有各自的累计 token 用量和所选时段/搜索下的调用次数。模型按 `assistant/message` 归属，因此任务内切换 provider 时，每条路由都会保留自己的统计。不做旧版过滤：日志中发现的所有 provider 路由都会展示，包括 `kmd`、`ai-kas`、`codeplan/deepseek/*` 等历史别名。Models 面板的速度列不同：对每个模型，直接汇总所有当前运行中会话的实时速度（求和，而不是求平均），排除已停止或已结束的会话；没有运行中会话的实时样本时不显示速度。顶部 Models 面板只显示 token 总量和实时速度；调用次数仍保留在任务卡片的模型标签里。Token 和调用次数仍为累计值。任务卡片的模型标签优先使用任务的实时速度，否则回退到历史平均速度 `sum(output tokens) / sum(generation seconds)`。生成时间取 `assistant/message` stream 中第一条和最后一条带时间戳记录的跨度（推理、文本和工具调用生成，不含工具执行）。历史会话日志不会被修改。
+
+### 手动待办与插件集成
+
+手动待办保存在 `dsh_tasks_plugin` 存储域的 `todos` 表中，在 Tasks 时间线里以 `type: "todo"` 展示。未完成待办的状态为 `todo`；标记完成后状态变为 `idle`，同时保留待办类型。卡片提供文字按钮用于完成/重新打开和删除；如果待办带有 `sessionId`，还提供打开会话按钮。
+
+其他插件可以通过以下任入口添加待办：
+
+- **Host 服务**：`ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title, note?, cwd?, sessionId?, source? }))`；同时提供 `listTodos()`、`updateTodo(id, patch)`、`deleteTodo(id)`。
+- **Client 服务**：浏览器插件可同样注入 `dshTasks`，其 `addTodo`/`listTodos`/`updateTodo`/`deleteTodo` 会调用 `/api/dsh.tasks`。
+- **HTTP API**：`POST /api/dsh.tasks` 使用 `{ "op": "addTodo", "title": "...", "note": "...", "cwd": "...", "sessionId": "...", "source": "..." }`（或传 `todo` 对象），以及 `listTodos`、`updateTodo`、`deleteTodo`。
+- **Agent 工具**：`task_manage` 的 `addTodo`、`listTodos`、`updateTodo`、`deleteTodo` 动作。
 
 ## Agent 工具
 
 Host 会注册面向模型的 `task_manage` 工具。note 操作仍可通过该工具和 HTTP API 使用；Tasks UI 不展示或编辑 note。
 
 ```
-action: list | note | refresh | writeDaily
+action: list | note | refresh | writeDaily | addTodo | listTodos | updateTodo | deleteTodo
   list      可选：period week|month|all、status、limit
   note:     id、note
   refresh:  强制重新扫描会话日志
   writeDaily: 可选 date YYYY-MM-DD
+  addTodo:   title，可选 note、cwd、sessionId、source、done
+  listTodos: 读取手动待办
+  updateTodo: todoId，可选 title、note、cwd、sessionId、source、done
+  deleteTodo: todoId
 ```
 
 ## CLI（离线）
@@ -205,7 +222,7 @@ dsh-tasks daily [--date YYYY-MM-DD] [--json]
 Host 在 `/api` 通道上注册一个需要认证的精确 Fetch 路由：
 
 - `GET /api/dsh.tasks`（加 `?refresh=1` 强制重新扫描）—— 返回 `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
-- `POST /api/dsh.tasks` —— body 为 `{ op: "setNote", id, note }`、`{ op: "refresh" }`、`{ op: "writeDaily", date? }`、`{ op: "summarizePeriod", period, status?, search? }`、`{ op: "summarizePeriods" }` 或 `{ op: "setConfig", key, value }`；setNote 返回刷新后的 payload 并附带 `updated`，writeDaily 返回 `{ ok, daily: { date, path, tasks, written } }`，setConfig 返回 `{ ok, config }`
+- `POST /api/dsh.tasks` —— body 为 `{ op: "setNote", id, note }`、`{ op: "refresh" }`、`{ op: "writeDaily", date? }`、`{ op: "addTodo", title, note?, cwd?, sessionId?, source?, done? }`、`{ op: "listTodos" }`、`{ op: "updateTodo", todoId, patch }`、`{ op: "deleteTodo", todoId }`、`{ op: "summarizePeriod", period, status?, search? }`、`{ op: "summarizePeriods" }` 或 `{ op: "setConfig", key, value }`；setNote 返回刷新后的 payload 并附带 `updated`，writeDaily 返回 `{ ok, daily: { date, path, tasks, written } }`，setConfig 返回 `{ ok, config }`
 
 Notes 保存在 `dsh_tasks_plugin` 存储域（`$DSH_HOME/storages/dsh_tasks_plugin.json`）中，按会话 id 存储，因此同一会话内的所有 Prompt 任务共享同一条 note；如果存在旧版元数据字段，会保持原样不动。
 

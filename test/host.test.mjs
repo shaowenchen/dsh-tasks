@@ -24,6 +24,7 @@ function makeMockCtx({ persistence, sessions, agents, schedule, storageFacility,
   const tools = new Map()
   const disposers = []
   const listeners = new Map()
+  const provided = new Map()
   services.connection = {
     fetch: {
       register(route) {
@@ -53,6 +54,14 @@ function makeMockCtx({ persistence, sessions, agents, schedule, storageFacility,
         if (index >= 0) current.splice(index, 1)
       }
     },
+    provide(name, value) {
+      provided.set(name, value)
+      services[name] = value
+      return () => {
+        provided.delete(name)
+        delete services[name]
+      }
+    },
     inject(deps, callback) {
       const scope = {
         effect(fn, _label) {
@@ -72,7 +81,7 @@ function makeMockCtx({ persistence, sessions, agents, schedule, storageFacility,
       return dispose
     },
   }
-  return { ctx, routes, tools, services, listeners }
+  return { ctx, routes, tools, services, listeners, provided }
 }
 
 function makeStoreFacility() {
@@ -193,7 +202,9 @@ test('host plugin serves GET snapshot, notes and tool through /api/dsh.tasks', a
 
   // Tool: note/list; retired actions are no longer in the schema.
   const tool = tools.get('task_manage')
-  assert.deepEqual(tool.parameters.properties.action.enum, ['list', 'note', 'refresh', 'writeDaily'])
+  assert.deepEqual(tool.parameters.properties.action.enum, [
+    'list', 'note', 'refresh', 'writeDaily', 'addTodo', 'listTodos', 'updateTodo', 'deleteTodo',
+  ])
   assert.equal('tag' in tool.parameters.properties, false)
   assert.equal('tags' in tool.parameters.properties, false)
   const listed = await tool.execute({ action: 'list', period: 'week' })
@@ -203,6 +214,87 @@ test('host plugin serves GET snapshot, notes and tool through /api/dsh.tasks', a
   await assert.rejects(() => tool.execute({ action: 'tag', id: 'session-a', tags: ['weekly-review'] }), /unknown action/)
   const refreshed = await tool.execute({ action: 'refresh' })
   assert.equal(refreshed.refreshed, true)
+})
+
+test('host persists manual todos and exposes them through API, tool and service', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-host-todo-'))
+  const dailyDir = join(root, 'tasks-daily')
+  const previous = process.env.DSH_TASKS_DAILY_DIR
+  process.env.DSH_TASKS_DAILY_DIR = dailyDir
+  try {
+    const { ctx, routes, tools, services } = makeMockCtx({
+      persistence: { async list() { return [] } },
+      storageFacility: makeStoreFacility(),
+    })
+    apply(ctx, { dailyDir: { get: () => dailyDir } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const route = routes[0]
+    const post = (body) => route.fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }))
+
+    const added = await (await post({
+      op: 'addTodo',
+      title: '整理文档',
+      note: '补 README',
+      cwd: '/repo',
+      sessionId: 'sess-1',
+      source: 'right-click',
+    })).json()
+    assert.equal(added.ok, true)
+    assert.match(added.todo.id, /^todo:/)
+    assert.equal(added.todo.title, '整理文档')
+    assert.equal(added.todo.done, false)
+
+    const snapshot = await (await route.fetch(new Request('http://local/api/dsh.tasks'))).json()
+    const todoTask = snapshot.tasks.find((task) => task.id === added.todo.id)
+    assert.ok(todoTask)
+    assert.equal(todoTask.type, 'todo')
+    assert.equal(todoTask.status, 'todo')
+    assert.equal(todoTask.sessionId, 'sess-1')
+    assert.equal(todoTask.source, 'right-click')
+    assert.equal(todoTask.prompt, '补 README')
+    assert.equal(todoTask.todoId, added.todo.id)
+    assert.equal(snapshot.stats.byStatus.todo, 1)
+
+    const listed = await (await post({ op: 'listTodos' })).json()
+    assert.equal(listed.total, 1)
+    assert.equal(listed.todos[0].id, added.todo.id)
+
+    const updatedNote = await (await post({
+      op: 'updateTodo',
+      todoId: added.todo.id,
+      patch: { note: '补充说明' },
+    })).json()
+    assert.equal(updatedNote.todo.note, '补充说明')
+
+    const tool = tools.get('task_manage')
+    const completed = await tool.execute({ action: 'updateTodo', todoId: added.todo.id, done: true })
+    assert.equal(completed.todo.done, true)
+    const afterDone = await (await route.fetch(new Request('http://local/api/dsh.tasks'))).json()
+    const doneTask = afterDone.tasks.find((task) => task.id === added.todo.id)
+    assert.equal(doneTask.status, 'idle')
+    assert.equal(doneTask.todoDone, true)
+
+    assert.ok(services.dshTasks)
+    const serviceTodo = await services.dshTasks.addTodo({ title: '服务待办' })
+    assert.equal(serviceTodo.title, '服务待办')
+    assert.equal((await services.dshTasks.listTodos()).length, 2)
+    const toolAdded = await tool.execute({ action: 'addTodo', title: '工具待办', source: 'tool' })
+    assert.equal(toolAdded.todo.title, '工具待办')
+    assert.equal((await tool.execute({ action: 'listTodos' })).total, 3)
+
+    const deleted = await (await post({ op: 'deleteTodo', id: serviceTodo.id })).json()
+    assert.equal(deleted.deleted, true)
+    assert.equal((await services.dshTasks.listTodos()).length, 2)
+    const toolDeleted = await tool.execute({ action: 'deleteTodo', todoId: toolAdded.todo.id })
+    assert.equal(toolDeleted.deleted, true)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
+    else process.env.DSH_TASKS_DAILY_DIR = previous
+  }
 })
 
 test('periodStart returns monday and month boundaries', () => {
