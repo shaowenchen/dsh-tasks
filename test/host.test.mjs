@@ -322,6 +322,8 @@ test('host assigns a todo to an existing or new session', async () => {
       },
     }
     const workspace = {
+      id: 'workspace-1',
+      title: 'Workspace One',
       path: join(root, 'Workspaces'),
       sessionIds: [],
       async attachSession(sessionId) {
@@ -343,6 +345,12 @@ test('host assigns a todo to an existing or new session', async () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }))
+    const snapshot = await (await route.fetch(new Request('http://local/api/dsh.tasks'))).json()
+    assert.deepEqual(snapshot.workspaces, [{
+      workspaceId: 'workspace-1',
+      title: 'Workspace One',
+      directory: workspace.path,
+    }])
     const todoCwd = join(root, 'todo-cwd')
     const todo = await services.dshTasks.addTodo({ title: '实现待办', note: '补充说明', cwd: todoCwd })
 
@@ -353,6 +361,7 @@ test('host assigns a todo to an existing or new session', async () => {
     })).json()
     assert.equal(existing.ok, true)
     assert.equal(existing.created, false)
+    assert.equal(existing.deleted, true)
     assert.equal(existing.sessionId, 'session-existing')
     assert.equal(existing.todo.sessionId, 'session-existing')
     assert.equal(calls.prompts.length, 1)
@@ -360,17 +369,22 @@ test('host assigns a todo to an existing or new session', async () => {
     assert.match(calls.prompts[0].content[0].text, /实现待办/)
     assert.match(calls.prompts[0].content[0].text, /补充说明/)
     assert.ok(calls.prompts[0].content[0].text.includes(`工作目录：${todoCwd}`))
+    assert.equal((await services.dshTasks.listTodos()).length, 0)
 
+    const workspaceTodo = await services.dshTasks.addTodo({ title: '工作区待办', note: '在目录执行' })
     const tool = tools.get('task_manage')
-    const fresh = await tool.execute({ action: 'assignTodo', todoId: todo.id })
+    const fresh = await tool.execute({ action: 'assignTodo', todoId: workspaceTodo.id, workspaceId: 'workspace-1' })
     assert.equal(fresh.created, true)
+    assert.equal(fresh.deleted, true)
     assert.equal(fresh.sessionId, 'session-todo-new')
     assert.equal(fresh.todo.sessionId, 'session-todo-new')
-    assert.deepEqual(calls.created, [todoCwd])
-    assert.deepEqual(calls.renamed, [{ sessionId: 'session-todo-new', title: '实现待办' }])
+    assert.deepEqual(calls.created, [workspace.path])
+    assert.deepEqual(calls.renamed, [{ sessionId: 'session-todo-new', title: '工作区待办' }])
     assert.deepEqual(calls.attached, ['session-todo-new'])
     assert.equal(calls.prompts.length, 2)
     assert.equal(calls.prompts[1].sessionId, 'session-todo-new')
+    assert.ok(calls.prompts[1].content[0].text.includes(`工作目录：${workspace.path}`))
+    assert.equal((await services.dshTasks.listTodos()).length, 0)
   } finally {
     if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
     else process.env.DSH_TASKS_DAILY_DIR = previous

@@ -186,13 +186,13 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
 
 Manual to-dos are stored in the `dsh_tasks_plugin` storage domain (`todos` table) and appear in the Tasks timeline with `type: "todo"`. A pending to-do has status `todo`; marking it done moves it to `idle` while keeping its to-do type. Cards provide text buttons to complete/reopen and delete a to-do, plus an Open button when the to-do carries a `sessionId`.
 
-To work on a to-do in a session, click **Send to session** on its card. The dialog lists recent sessions from the current Tasks payload (with search), plus **New session**. Sending posts the to-do title and detail as a queued prompt to the chosen session, links the to-do to that `sessionId`, refreshes the list, and opens the session. If **New session** is chosen, the host creates a session in the workspace (or the to-do's `cwd` when available), names it after the to-do, and sends the prompt.
+To work on a to-do, click **Send to session** on its card. The dialog lists workspace directories from the current snapshot (with search); it does not list sessions, so archived sessions never appear. Choosing a workspace creates a new session in that directory, names it after the to-do, sends the to-do title and detail as a queued prompt, removes the to-do on success, and keeps the current page open (no navigation).
 
 Other plugins can add to-dos through any of these entry points:
 
-- **Host service**: `ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title: '待办标题' }))`; also `listTodos()`, `updateTodo(id, patch)`, `deleteTodo(id)`, and `assignTodo(id, sessionId?)`. Only `title` is required; `note`, `cwd`, `sessionId`, and `source` are optional metadata (pass `sessionId` only when the to-do should link to a session).
+- **Host service**: `ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title: '待办标题' }))`; also `listTodos()`, `updateTodo(id, patch)`, `deleteTodo(id)`, and `assignTodo(id, { workspaceId?, sessionId? })`. Only `title` is required; `note`, `cwd`, `sessionId`, and `source` are optional metadata (pass `sessionId` only when the to-do should link to a session). `assignTodo` removes the to-do after the prompt is accepted.
 - **Client service**: browser plugins can inject `dshTasks` the same way; its `addTodo`/`listTodos`/`updateTodo`/`deleteTodo`/`assignTodo` methods call `/api/dsh.tasks`.
-- **HTTP API**: `POST /api/dsh.tasks` with `{ "op": "addTodo", "title": "待办标题" }` (optional `note`, `cwd`, `sessionId`, `source`; or a `todo` object), plus `listTodos`, `updateTodo`, `deleteTodo`, and `assignTodo` (`{ "op": "assignTodo", "todoId", "sessionId"? }`).
+- **HTTP API**: `POST /api/dsh.tasks` with `{ "op": "addTodo", "title": "待办标题" }` (optional `note`, `cwd`, `sessionId`, `source`; or a `todo` object), plus `listTodos`, `updateTodo`, `deleteTodo`, and `assignTodo` (`{ "op": "assignTodo", "todoId", "workspaceId"? | "sessionId"? }`).
 - **Agent tool**: `task_manage` actions `addTodo`, `listTodos`, `updateTodo`, `deleteTodo`, and `assignTodo`.
 
 Callers can read the runtime API guide with `scope.dshTasks.describe()` (or `POST /api/dsh.tasks` with `{ "op": "describe" }`). The plugin detail page shows this README, and agents see the action schema directly on `task_manage`.
@@ -211,7 +211,7 @@ action: list | note | refresh | writeDaily | addTodo | listTodos | updateTodo | 
   listTodos: read manual to-dos
   updateTodo: todoId, optional title, note, cwd, sessionId, source, done
   deleteTodo: todoId
-  assignTodo: todoId, optional sessionId (omit to create a new session)
+  assignTodo: todoId, optional workspaceId (creates a session there) or sessionId (existing session); removes the todo on success
 ```
 
 ## CLI (offline)
@@ -233,7 +233,7 @@ Data home is `$DSH_HOME` (default `~/.dsh`); override the sessions root with `$D
 The host registers one authenticated exact Fetch route on the `/api` channel:
 
 - `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
-- `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }`, `{ op: "refresh" }`, `{ op: "writeDaily", date? }`, `{ op: "addTodo", title, note?, cwd?, sessionId?, source?, done? }`, `{ op: "listTodos" }`, `{ op: "updateTodo", todoId, patch }`, `{ op: "deleteTodo", todoId }`, `{ op: "assignTodo", todoId, sessionId? }`, `{ op: "summarizePeriod", period, status?, search? }`, `{ op: "summarizePeriods" }`, or `{ op: "setConfig", key, value }`; setNote returns the refreshed payload plus `updated`, writeDaily returns `{ ok, daily: { date, path, tasks, written } }`, and setConfig returns `{ ok, config }`
+- `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }`, `{ op: "refresh" }`, `{ op: "writeDaily", date? }`, `{ op: "addTodo", title, note?, cwd?, sessionId?, source?, done? }`, `{ op: "listTodos" }`, `{ op: "updateTodo", todoId, patch }`, `{ op: "deleteTodo", todoId }`, `{ op: "assignTodo", todoId, workspaceId? | sessionId? }`, `{ op: "summarizePeriod", period, status?, search? }`, `{ op: "summarizePeriods" }`, or `{ op: "setConfig", key, value }`; setNote returns the refreshed payload plus `updated`, writeDaily returns `{ ok, daily: { date, path, tasks, written } }`, and setConfig returns `{ ok, config }`
 
 Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`) and are keyed by session id, so every prompt task in one session shares its note; existing legacy metadata fields, if present, are left untouched.
 

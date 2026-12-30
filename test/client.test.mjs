@@ -818,6 +818,7 @@ test('manual todo tasks render with done and delete actions', async () => {
   const opened = []
   const data = payload()
   data.tasks = [todoTask(), ...data.tasks]
+  data.workspaces = [{ workspaceId: 'ws-1', title: '主工作区', directory: '/home/u/code' }]
   const fetchImpl = async (url, init) => {
     if (init && init.method === 'POST') {
       posts.push(JSON.parse(init.body))
@@ -862,15 +863,16 @@ test('manual todo tasks render with done and delete actions', async () => {
   await act(async () => click(container.querySelector('.dskt-todo-assign')))
   const modal = container.querySelector('.dskt-assign-modal')
   assert.ok(modal)
-  assert.match(modal.textContent, /实现任务面板/)
-  assert.ok(modal.querySelector('.dskt-assign-new'))
-  const target = [...modal.querySelectorAll('.dskt-assign-session')]
-    .find((button) => !button.classList.contains('dskt-assign-new'))
+  assert.match(modal.textContent, /主工作区/)
+  assert.match(modal.textContent, /\/home\/u\/code/)
+  assert.doesNotMatch(modal.textContent, /实现任务面板/)
+  assert.equal(modal.querySelector('.dskt-assign-new'), null)
+  const target = modal.querySelector('.dskt-assign-session')
   assert.ok(target)
   await act(async () => click(target))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)) })
-  assert.deepEqual(posts[6], { op: 'assignTodo', id: 'todo:1', sessionId: 'sess-1' })
-  assert.deepEqual(opened, ['sess-1'])
+  assert.deepEqual(posts[6], { op: 'assignTodo', id: 'todo:1', workspaceId: 'ws-1' })
+  assert.deepEqual(opened, [])
   assert.equal(container.querySelector('.dskt-assign-modal'), null)
 })
 
