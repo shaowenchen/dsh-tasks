@@ -325,7 +325,7 @@ test('host assigns a todo to an existing or new session', async () => {
       id: 'workspace-1',
       title: 'Workspace One',
       path: join(root, 'Workspaces'),
-      sessionIds: [],
+      sessionIds: ['session-active', 'session-archived'],
       async attachSession(sessionId) {
         calls.attached.push(sessionId)
         this.sessionIds.push(sessionId)
@@ -335,7 +335,10 @@ test('host assigns a todo to an existing or new session', async () => {
       persistence: { async list() { return [] } },
       storageFacility: makeStoreFacility(),
       sessionController,
-      workspaceRegistry: { list: () => [workspace] },
+      workspaceRegistry: {
+        list: () => [workspace],
+        archivedSessionIds: ['session-archived'],
+      },
     })
     apply(ctx, { dailyDir: { get: () => dailyDir } })
     await new Promise((resolve) => setTimeout(resolve, 10))
@@ -350,6 +353,7 @@ test('host assigns a todo to an existing or new session', async () => {
       workspaceId: 'workspace-1',
       title: 'Workspace One',
       directory: workspace.path,
+      sessions: [{ sessionId: 'session-active', title: 'session-active' }],
     }])
     const todoCwd = join(root, 'todo-cwd')
     const todo = await services.dshTasks.addTodo({ title: '实现待办', note: '补充说明', cwd: todoCwd })

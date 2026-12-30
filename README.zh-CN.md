@@ -180,7 +180,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 
 手动待办保存在 `dsh_tasks_plugin` 存储域的 `todos` 表中，在 Tasks 时间线里以 `type: "todo"` 展示。未完成待办的状态为 `todo`；标记完成后状态变为 `idle`，同时保留待办类型。卡片提供文字按钮用于完成/重新打开和删除；如果待办带有 `sessionId`，还提供打开会话按钮。
 
-要把待办交给某个工作空间处理，点击卡片上的 **发送到会话**。弹窗会列出当前快照中的工作空间目录（支持搜索）；它不列出会话，因此归档会话不会出现。选择工作空间后，Host 会在该目录创建新会话，以待办标题命名，把待办标题和说明作为排队中的 Prompt 发送过去，投递成功后删除待办，并停留在当前页面（不跳转）。
+要把待办交给某个工作空间处理，点击卡片上的 **发送到会话**。先选择工作空间目录，再选择该工作空间下的未归档会话，或选择 **新建会话**（两步都支持搜索）。选择已有会话时，Host 会把待办标题和说明作为排队中的 Prompt 发送到该会话；选择 **新建会话** 时，Host 会在所选目录创建会话，以待办标题命名并发送同样的 Prompt。归档会话由 Host 过滤，不会出现在列表中。投递成功后删除待办，并停留在当前页面（不跳转）。
 
 其他插件可以通过以下任入口添加待办：
 
@@ -226,7 +226,7 @@ dsh-tasks daily [--date YYYY-MM-DD] [--json]
 
 Host 在 `/api` 通道上注册一个需要认证的精确 Fetch 路由：
 
-- `GET /api/dsh.tasks`（加 `?refresh=1` 强制重新扫描）—— 返回 `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
+- `GET /api/dsh.tasks`（加 `?refresh=1` 强制重新扫描）—— 返回 `{ ok, generatedAt, tasks, scheduled, workspaces, config, stats, error }`；每个 workspace 条目包含 `workspaceId`、`title`、`directory` 和未归档的 `sessions`
 - `POST /api/dsh.tasks` —— body 为 `{ op: "setNote", id, note }`、`{ op: "refresh" }`、`{ op: "writeDaily", date? }`、`{ op: "addTodo", title, note?, cwd?, sessionId?, source?, done? }`、`{ op: "listTodos" }`、`{ op: "updateTodo", todoId, patch }`、`{ op: "deleteTodo", todoId }`、`{ op: "assignTodo", todoId, workspaceId? | sessionId? }`、`{ op: "summarizePeriod", period, status?, search? }`、`{ op: "summarizePeriods" }` 或 `{ op: "setConfig", key, value }`；setNote 返回刷新后的 payload 并附带 `updated`，writeDaily 返回 `{ ok, daily: { date, path, tasks, written } }`，setConfig 返回 `{ ok, config }`
 
 Notes 保存在 `dsh_tasks_plugin` 存储域（`$DSH_HOME/storages/dsh_tasks_plugin.json`）中，按会话 id 存储，因此同一会话内的所有 Prompt 任务共享同一条 note；如果存在旧版元数据字段，会保持原样不动。

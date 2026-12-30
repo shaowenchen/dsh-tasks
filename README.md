@@ -186,7 +186,7 @@ Shown at the bottom: dsh Schedule tasks (active / paused / ended), rule expressi
 
 Manual to-dos are stored in the `dsh_tasks_plugin` storage domain (`todos` table) and appear in the Tasks timeline with `type: "todo"`. A pending to-do has status `todo`; marking it done moves it to `idle` while keeping its to-do type. Cards provide text buttons to complete/reopen and delete a to-do, plus an Open button when the to-do carries a `sessionId`.
 
-To work on a to-do, click **Send to session** on its card. The dialog lists workspace directories from the current snapshot (with search); it does not list sessions, so archived sessions never appear. Choosing a workspace creates a new session in that directory, names it after the to-do, sends the to-do title and detail as a queued prompt, removes the to-do on success, and keeps the current page open (no navigation).
+To work on a to-do, click **Send to session** on its card. First choose a workspace directory, then choose one of its non-archived sessions or **New session** (search is available in both steps). Sending to an existing session posts the to-do title and detail as a queued prompt there; **New session** creates a session in the chosen directory named after the to-do and sends the same prompt. Archived sessions are filtered by the host and never appear. On success the to-do is removed and the current page stays open (no navigation).
 
 Other plugins can add to-dos through any of these entry points:
 
@@ -232,7 +232,7 @@ Data home is `$DSH_HOME` (default `~/.dsh`); override the sessions root with `$D
 
 The host registers one authenticated exact Fetch route on the `/api` channel:
 
-- `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
+- `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, workspaces, config, stats, error }`; each workspace entry includes its `workspaceId`, `title`, `directory`, and non-archived `sessions`
 - `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }`, `{ op: "refresh" }`, `{ op: "writeDaily", date? }`, `{ op: "addTodo", title, note?, cwd?, sessionId?, source?, done? }`, `{ op: "listTodos" }`, `{ op: "updateTodo", todoId, patch }`, `{ op: "deleteTodo", todoId }`, `{ op: "assignTodo", todoId, workspaceId? | sessionId? }`, `{ op: "summarizePeriod", period, status?, search? }`, `{ op: "summarizePeriods" }`, or `{ op: "setConfig", key, value }`; setNote returns the refreshed payload plus `updated`, writeDaily returns `{ ok, daily: { date, path, tasks, written } }`, and setConfig returns `{ ok, config }`
 
 Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`) and are keyed by session id, so every prompt task in one session shares its note; existing legacy metadata fields, if present, are left untouched.

@@ -818,7 +818,12 @@ test('manual todo tasks render with done and delete actions', async () => {
   const opened = []
   const data = payload()
   data.tasks = [todoTask(), ...data.tasks]
-  data.workspaces = [{ workspaceId: 'ws-1', title: '主工作区', directory: '/home/u/code' }]
+  data.workspaces = [{
+    workspaceId: 'ws-1',
+    title: '主工作区',
+    directory: '/home/u/code',
+    sessions: [{ sessionId: 'sess-1', title: '实现任务面板' }],
+  }]
   const fetchImpl = async (url, init) => {
     if (init && init.method === 'POST') {
       posts.push(JSON.parse(init.body))
@@ -867,13 +872,27 @@ test('manual todo tasks render with done and delete actions', async () => {
   assert.match(modal.textContent, /\/home\/u\/code/)
   assert.doesNotMatch(modal.textContent, /实现任务面板/)
   assert.equal(modal.querySelector('.dskt-assign-new'), null)
-  const target = modal.querySelector('.dskt-assign-session')
+  await act(async () => click(modal.querySelector('.dskt-assign-workspace')))
+  assert.match(modal.textContent, /实现任务面板/)
+  assert.ok(modal.querySelector('.dskt-assign-new'))
+  const target = modal.querySelector('.dskt-assign-session[data-session-id="sess-1"]')
   assert.ok(target)
   await act(async () => click(target))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)) })
-  assert.deepEqual(posts[6], { op: 'assignTodo', id: 'todo:1', workspaceId: 'ws-1' })
+  assert.deepEqual(posts[6], {
+    op: 'assignTodo',
+    id: 'todo:1',
+    workspaceId: 'ws-1',
+    sessionId: 'sess-1',
+  })
   assert.deepEqual(opened, [])
   assert.equal(container.querySelector('.dskt-assign-modal'), null)
+  await act(async () => click(container.querySelector('.dskt-todo-assign')))
+  const modal2 = container.querySelector('.dskt-assign-modal')
+  await act(async () => click(modal2.querySelector('.dskt-assign-workspace')))
+  await act(async () => click(modal2.querySelector('.dskt-assign-new')))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)) })
+  assert.deepEqual(posts[7], { op: 'assignTodo', id: 'todo:1', workspaceId: 'ws-1' })
 })
 
 test('search filters by title and shows empty state', async () => {
