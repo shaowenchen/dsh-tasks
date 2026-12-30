@@ -193,6 +193,8 @@ Other plugins can add to-dos through any of these entry points:
 - **HTTP API**: `POST /api/dsh.tasks` with `{ "op": "addTodo", "title": "待办标题" }` (optional `note`, `cwd`, `sessionId`, `source`; or a `todo` object), plus `listTodos`, `updateTodo`, and `deleteTodo`.
 - **Agent tool**: `task_manage` actions `addTodo`, `listTodos`, `updateTodo`, and `deleteTodo`.
 
+Callers can read the runtime API guide with `scope.dshTasks.describe()` (or `POST /api/dsh.tasks` with `{ "op": "describe" }`). The plugin detail page shows this README, and agents see the action schema directly on `task_manage`.
+
 ## Agent tool
 
 The host registers the model-facing `task_manage` tool. The note action remains available through the tool and HTTP API; the Tasks UI does not display or edit notes.

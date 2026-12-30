@@ -826,6 +826,7 @@ test('manual todo tasks render with done and delete actions', async () => {
   }
   const { container, host } = await renderPanel({ data, fetchImpl })
   assert.equal(typeof host.services.dshTasks.addTodo, 'function')
+  assert.equal(host.services.dshTasks.describe().service, 'dshTasks')
   assert.ok(container.querySelector('.dskt-statuschip[data-status="todo"]'))
   assert.match(
     [...container.querySelectorAll('.dskt-select option')].map((option) => option.textContent).join(','),

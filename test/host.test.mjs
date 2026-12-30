@@ -262,6 +262,10 @@ test('host persists manual todos and exposes them through API, tool and service'
     const listed = await (await post({ op: 'listTodos' })).json()
     assert.equal(listed.total, 1)
     assert.equal(listed.todos[0].id, added.todo.id)
+    const described = await (await post({ op: 'describe' })).json()
+    assert.equal(described.ok, true)
+    assert.equal(described.api.service, 'dshTasks')
+    assert.match(described.api.methods.addTodo, /title/)
 
     const updatedNote = await (await post({
       op: 'updateTodo',
@@ -279,6 +283,7 @@ test('host persists manual todos and exposes them through API, tool and service'
     assert.equal(doneTask.todoDone, true)
 
     assert.ok(services.dshTasks)
+    assert.equal(services.dshTasks.describe().methods.addTodo.includes('title'), true)
     const serviceTodo = await services.dshTasks.addTodo({ title: '服务待办' })
     assert.equal(serviceTodo.title, '服务待办')
     assert.equal((await services.dshTasks.listTodos()).length, 2)

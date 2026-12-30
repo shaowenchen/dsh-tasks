@@ -187,6 +187,8 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 - **HTTP API**：`POST /api/dsh.tasks` 使用 `{ "op": "addTodo", "title": "待办标题" }`（可选 `note`、`cwd`、`sessionId`、`source`，或传 `todo` 对象），以及 `listTodos`、`updateTodo`、`deleteTodo`。
 - **Agent 工具**：`task_manage` 的 `addTodo`、`listTodos`、`updateTodo`、`deleteTodo` 动作。
 
+调用方可在运行时用 `scope.dshTasks.describe()`（或 `POST /api/dsh.tasks` 传 `{ "op": "describe" }`）查看接口说明；插件详情页会展示本 README，Agent 则直接从 `task_manage` 的 schema 看到动作说明。
+
 ## Agent 工具
 
 Host 会注册面向模型的 `task_manage` 工具。note 操作仍可通过该工具和 HTTP API 使用；Tasks UI 不展示或编辑 note。
