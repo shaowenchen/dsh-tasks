@@ -99,7 +99,7 @@ Generated files are replaced when the content changes; manual edits to a generat
 
 ### Period summaries
 
-Press **Insights** in the Tasks toolbar to summarize **Today**, **This week**, and **This month** in one action. The host creates (or reuses) a DSH session titled `tasks-daily` attached to an existing workspace (the first existing workspace), sends it prompts for all three periods containing each period's overview and the recorded daily Markdown files, and opens the session. `POST /api/dsh.tasks` also accepts `{ "op": "summarizePeriods" }` for all three periods, or `{ "op": "summarizePeriod", "period": "today|week|month" }` for one. The first summary creates and renames the session; later summaries reuse the remembered session id. If the remembered session is not attached to any workspace, a new grouped session is created.
+Press **Insights** in the Tasks toolbar to summarize the currently selected period, status and search in one action. The toolbar keeps the period, search and status filters on the left and the Insights action on the right. The host creates (or reuses) a DSH session titled `tasks-daily` attached to an existing workspace (the first existing workspace), sends it a prompt containing the filtered period overview and matching daily Markdown files, and opens the session. `POST /api/dsh.tasks` accepts `{ "op": "summarizePeriod", "period": "today|week|month|all", "status": "all|running|approval|incomplete|idle|error|cancelled|interrupted", "search": "..." }` for the current selection, or `{ "op": "summarizePeriods" }` for **Today**, **This week** and **This month** together. The first summary creates and renames the session; later summaries reuse the remembered session id. If the remembered session is not attached to any workspace, a new grouped session is created.
 
 ## UI
 
@@ -211,7 +211,7 @@ Data home is `$DSH_HOME` (default `~/.dsh`); override the sessions root with `$D
 The host registers one authenticated exact Fetch route on the `/api` channel:
 
 - `GET /api/dsh.tasks` (add `?refresh=1` to force a rescan) — returns `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
-- `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }`, `{ op: "refresh" }`, `{ op: "writeDaily", date? }`, or `{ op: "setConfig", key, value }`; setNote returns the refreshed payload plus `updated`, writeDaily returns `{ ok, daily: { date, path, tasks, written } }`, and setConfig returns `{ ok, config }`
+- `POST /api/dsh.tasks` — body `{ op: "setNote", id, note }`, `{ op: "refresh" }`, `{ op: "writeDaily", date? }`, `{ op: "summarizePeriod", period, status?, search? }`, `{ op: "summarizePeriods" }`, or `{ op: "setConfig", key, value }`; setNote returns the refreshed payload plus `updated`, writeDaily returns `{ ok, daily: { date, path, tasks, written } }`, and setConfig returns `{ ok, config }`
 
 Notes live in the `dsh_tasks_plugin` storage domain (`$DSH_HOME/storages/dsh_tasks_plugin.json`) and are keyed by session id, so every prompt task in one session shares its note; existing legacy metadata fields, if present, are left untouched.
 

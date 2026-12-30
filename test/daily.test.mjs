@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   activeDateKeys, buildDailyMarkdown, buildPeriodSummaryMarkdown, dailyReportPath, isValidDateKey,
-  localDateKey, periodDates, tasksForDate, tasksForPeriod, todayDateKey, writeDailyMarkdown,
+  filterTasksBySearch, filterTasksByStatus, localDateKey, periodDates, tasksForDate, tasksForPeriod,
+  todayDateKey, writeDailyMarkdown,
 } from '../lib/daily.js'
 
 const localTime = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime()
@@ -94,9 +95,28 @@ test('period helpers cover today, week, month and the summary overview', () => {
   assert.equal(tasksForPeriod(tasks, 'today', now).length, 2)
   assert.equal(tasksForPeriod(tasks, 'week', now).length, 3)
   assert.equal(tasksForPeriod(tasks, 'month', now).length, 3)
+  assert.equal(tasksForPeriod(tasks, 'all', now).length, 3)
+  assert.deepEqual(periodDates('all', now, tasks), ['2026-12-24', '2026-12-25'])
   assert.deepEqual(activeDateKeys(tasks), ['2026-12-24', '2026-12-25'])
   const summary = buildPeriodSummaryMarkdown(tasks, 'week', { now })
   assert.match(summary, /^# 2026-12-21 ~ 2026-12-25 工作概览/)
   assert.match(summary, /周期：本周，共 3 个任务/)
   assert.match(summary, /- 任务数：3/)
+})
+
+test('status and search filters narrow the Insight input tasks', () => {
+  const now = new Date(2026, 11, 25, 20)
+  const tasks = sampleTasks()
+  const errors = filterTasksByStatus(tasks, 'error')
+  assert.deepEqual(errors.map((task) => task.title), ['写周报'])
+  assert.deepEqual(filterTasksByStatus(tasks, 'running'), [])
+  const withApproval = [...tasks, { ...tasks[0], id: 's4:1', title: '待审批任务', status: 'approval' }]
+  assert.deepEqual(filterTasksByStatus(withApproval, 'running').map((task) => task.title), ['待审批任务'])
+  assert.deepEqual(filterTasksBySearch(tasks, '周报').map((task) => task.title), ['写周报'])
+  assert.deepEqual(filterTasksBySearch(tasks, '/repo/docs').map((task) => task.title), ['写周报'])
+  assert.deepEqual(filterTasksBySearch(tasks, 'azure/gpt').map((task) => task.title), ['写周报'])
+  const filteredSummary = buildPeriodSummaryMarkdown(errors, 'today', { now })
+  assert.match(filteredSummary, /共 1 个任务/)
+  assert.match(filteredSummary, /出错 1/)
+  assert.doesNotMatch(filteredSummary, /已完成/)
 })

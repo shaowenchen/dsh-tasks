@@ -93,7 +93,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 
 ### 周期总结
 
-点击 Tasks 工具栏中的 **Insights**，会一次总结 **今天**、**本周** 和 **本月** 三个维度：Host 创建（或复用）一个标题为 `tasks-daily` 并归属到已有工作区（第一个已有工作区）的 DSH 会话，向会话发送包含各周期概览和已记录每日 Markdown 文件的提示词，并打开该会话。`POST /api/dsh.tasks` 也支持 `{ "op": "summarizePeriods" }` 一次总结三个周期，或 `{ "op": "summarizePeriod", "period": "today|week|month" }` 总结单个周期。首次总结会创建并重命名会话，之后的总结会复用记住的会话 id；如果记住的会话不在任何工作区中，会新建一个已分组的会话。
+点击 Tasks 工具栏中的 **Insights**，会按当前选中的时间区间、状态和搜索条件生成洞察；工具栏把时间、搜索和状态筛选放在左侧，Insights 操作放在右侧。Host 创建（或复用）一个标题为 `tasks-daily` 并归属到已有工作区（第一个已有工作区）的 DSH 会话，向会话发送包含筛选后的周期概览和对应每日 Markdown 文件的提示词，并打开该会话。`POST /api/dsh.tasks` 支持 `{ "op": "summarizePeriod", "period": "today|week|month|all", "status": "all|running|approval|incomplete|idle|error|cancelled|interrupted", "search": "..." }` 按当前条件洞察，或 `{ "op": "summarizePeriods" }` 一次总结 **今天**、**本周** 和 **本月** 三个周期。首次总结会创建并重命名会话，之后的总结会复用记住的会话 id；如果记住的会话不在任何工作区中，会新建一个已分组的会话。
 
 ## 界面
 
@@ -205,7 +205,7 @@ dsh-tasks daily [--date YYYY-MM-DD] [--json]
 Host 在 `/api` 通道上注册一个需要认证的精确 Fetch 路由：
 
 - `GET /api/dsh.tasks`（加 `?refresh=1` 强制重新扫描）—— 返回 `{ ok, generatedAt, tasks, scheduled, config, stats, error }`
-- `POST /api/dsh.tasks` —— body 为 `{ op: "setNote", id, note }`、`{ op: "refresh" }`、`{ op: "writeDaily", date? }` 或 `{ op: "setConfig", key, value }`；setNote 返回刷新后的 payload 并附带 `updated`，writeDaily 返回 `{ ok, daily: { date, path, tasks, written } }`，setConfig 返回 `{ ok, config }`
+- `POST /api/dsh.tasks` —— body 为 `{ op: "setNote", id, note }`、`{ op: "refresh" }`、`{ op: "writeDaily", date? }`、`{ op: "summarizePeriod", period, status?, search? }`、`{ op: "summarizePeriods" }` 或 `{ op: "setConfig", key, value }`；setNote 返回刷新后的 payload 并附带 `updated`，writeDaily 返回 `{ ok, daily: { date, path, tasks, written } }`，setConfig 返回 `{ ok, config }`
 
 Notes 保存在 `dsh_tasks_plugin` 存储域（`$DSH_HOME/storages/dsh_tasks_plugin.json`）中，按会话 id 存储，因此同一会话内的所有 Prompt 任务共享同一条 note；如果存在旧版元数据字段，会保持原样不动。
 

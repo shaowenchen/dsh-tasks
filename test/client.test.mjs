@@ -485,6 +485,8 @@ test('responsive CSS adds safe-area padding, full prompt text and touch targets'
   assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-statuschip\{min-height:30px\}/)
   assert.match(css, /\.dskt-statuschip::before\{[^}]*top:-6px;bottom:-6px\}/)
   assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-config-input,\.dskt-config-save\{height:40px\}/)
+  assert.match(css, /\.dskt-toolbar-actions\{[^}]*margin-left:auto/)
+  assert.match(css, /\.dskt-toolbar-actions\{width:100%;justify-content:flex-end\}/)
 })
 
 test('model panel speed ignores historical averages while task cards keep the end-state average', async () => {
@@ -766,7 +768,12 @@ test('action controls keep their visible text labels', async () => {
     [...container.querySelectorAll('.dskt-chart-metric')].map((el) => el.textContent),
     ['任务', 'Tokens', '时长', '调用'],
   )
-  assert.equal(container.querySelector('.dskt-summary-btn').textContent, 'Insights')
+  const filters = container.querySelector('.dskt-toolbar-filters')
+  const actions = container.querySelector('.dskt-toolbar-actions')
+  assert.ok(filters.querySelector('.dskt-periods'))
+  assert.ok(filters.querySelector('.dskt-search'))
+  assert.ok(filters.querySelector('.dskt-select'))
+  assert.equal(actions.querySelector('.dskt-summary-btn').textContent, 'Insights')
   assert.equal(container.querySelector('.dskt-select').value, 'running')
   assert.ok([...container.querySelectorAll('.dskt-statuschip')].some((el) => el.textContent.includes('运行中')))
 })
@@ -1610,7 +1617,7 @@ test('status select uses the custom dropdown style', async () => {
   assert.match(css, /\.dskt-select:focus\{[^}]*box-shadow:0 0 0 3px/)
 })
 
-test('summary button summarizes today, week and month and opens the tasks-daily session', async () => {
+test('Insights uses the selected period, status and search and opens the tasks-daily session', async () => {
   const posts = []
   const opened = []
   const data = payload()
@@ -1638,13 +1645,22 @@ test('summary button summarizes today, week and month and opens the tasks-daily 
   assert.equal(button.disabled, false)
   await act(async () => click(button))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.deepEqual(posts, [{ op: 'summarizePeriods' }])
+  assert.deepEqual(posts, [{ op: 'summarizePeriod', period: 'today', status: 'running', search: '' }])
   assert.deepEqual(opened, ['session-tasks-daily'])
   await act(async () => click(container.querySelectorAll('.dskt-tab')[3]))
+  await act(async () => {
+    const select = container.querySelector('.dskt-select')
+    select.value = 'error'
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  await act(async () => setInputValue(container.querySelector('.dskt-search'), '出错'))
   assert.equal(container.querySelector('.dskt-summary-btn').disabled, false)
   await act(async () => click(container.querySelector('.dskt-summary-btn')))
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  assert.deepEqual(posts, [{ op: 'summarizePeriods' }, { op: 'summarizePeriods' }])
+  assert.deepEqual(posts, [
+    { op: 'summarizePeriod', period: 'today', status: 'running', search: '' },
+    { op: 'summarizePeriod', period: 'all', status: 'error', search: '出错' },
+  ])
 })
 
 test('daily chart shows every date in the selected period and switches metrics', async () => {

@@ -526,6 +526,36 @@ test('host summarizes the selected period into the tasks-daily session', async (
     assert.match(allTexts[0], /总结今天的工作情况/)
     assert.match(allTexts[1], /总结本周的工作情况/)
     assert.match(allTexts[2], /总结本月的工作情况/)
+
+    const filtered = await (await route.fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'summarizePeriod', period: 'all', status: 'idle', search: '任务一' }),
+    }))).json()
+    assert.equal(filtered.ok, true)
+    assert.equal(filtered.period, 'all')
+    assert.equal(filtered.status, 'idle')
+    assert.equal(filtered.search, '任务一')
+    assert.equal(filtered.tasks, 1)
+    assert.equal(calls.prompts.length, 6)
+    const filteredText = calls.prompts.at(-1).content[0].text
+    assert.match(filteredText, /总结全部的工作情况/)
+    assert.match(filteredText, /状态：已完成/)
+    assert.match(filteredText, /搜索：任务一/)
+    assert.match(filteredText, /任务一/)
+
+    const empty = await (await route.fetch(new Request('http://local/api/dsh.tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'summarizePeriod', period: 'all', status: 'error' }),
+    }))).json()
+    assert.equal(empty.ok, true)
+    assert.equal(empty.status, 'error')
+    assert.equal(empty.tasks, 0)
+    const emptyText = calls.prompts.at(-1).content[0].text
+    assert.match(emptyText, /状态：出错/)
+    assert.match(emptyText, /共 0 个任务/)
+    assert.doesNotMatch(emptyText, /任务一/)
   } finally {
     if (previous === undefined) delete process.env.DSH_TASKS_DAILY_DIR
     else process.env.DSH_TASKS_DAILY_DIR = previous
