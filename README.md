@@ -188,9 +188,9 @@ Manual to-dos are stored in the `dsh_tasks_plugin` storage domain (`todos` table
 
 Other plugins can add to-dos through any of these entry points:
 
-- **Host service**: `ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title, note?, cwd?, sessionId?, source? }))`; also `listTodos()`, `updateTodo(id, patch)`, and `deleteTodo(id)`.
+- **Host service**: `ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title: '待办标题' }))`; also `listTodos()`, `updateTodo(id, patch)`, and `deleteTodo(id)`. Only `title` is required; `note`, `cwd`, `sessionId`, and `source` are optional metadata (pass `sessionId` only when the to-do should link to a session).
 - **Client service**: browser plugins can inject `dshTasks` the same way; its `addTodo`/`listTodos`/`updateTodo`/`deleteTodo` methods call `/api/dsh.tasks`.
-- **HTTP API**: `POST /api/dsh.tasks` with `{ "op": "addTodo", "title": "...", "note": "...", "cwd": "...", "sessionId": "...", "source": "..." }` (or a `todo` object), plus `listTodos`, `updateTodo`, and `deleteTodo`.
+- **HTTP API**: `POST /api/dsh.tasks` with `{ "op": "addTodo", "title": "待办标题" }` (optional `note`, `cwd`, `sessionId`, `source`; or a `todo` object), plus `listTodos`, `updateTodo`, and `deleteTodo`.
 - **Agent tool**: `task_manage` actions `addTodo`, `listTodos`, `updateTodo`, and `deleteTodo`.
 
 ## Agent tool

@@ -182,9 +182,9 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 
 其他插件可以通过以下任入口添加待办：
 
-- **Host 服务**：`ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title, note?, cwd?, sessionId?, source? }))`；同时提供 `listTodos()`、`updateTodo(id, patch)`、`deleteTodo(id)`。
+- **Host 服务**：`ctx.inject(['dshTasks'], (scope) => scope.dshTasks.addTodo({ title: '待办标题' }))`；同时提供 `listTodos()`、`updateTodo(id, patch)`、`deleteTodo(id)`。只有 `title` 必填；`note`、`cwd`、`sessionId`、`source` 都是可选元数据（只有需要关联会话时才传 `sessionId`）。
 - **Client 服务**：浏览器插件可同样注入 `dshTasks`，其 `addTodo`/`listTodos`/`updateTodo`/`deleteTodo` 会调用 `/api/dsh.tasks`。
-- **HTTP API**：`POST /api/dsh.tasks` 使用 `{ "op": "addTodo", "title": "...", "note": "...", "cwd": "...", "sessionId": "...", "source": "..." }`（或传 `todo` 对象），以及 `listTodos`、`updateTodo`、`deleteTodo`。
+- **HTTP API**：`POST /api/dsh.tasks` 使用 `{ "op": "addTodo", "title": "待办标题" }`（可选 `note`、`cwd`、`sessionId`、`source`，或传 `todo` 对象），以及 `listTodos`、`updateTodo`、`deleteTodo`。
 - **Agent 工具**：`task_manage` 的 `addTodo`、`listTodos`、`updateTodo`、`deleteTodo` 动作。
 
 ## Agent 工具
