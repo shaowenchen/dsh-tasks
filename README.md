@@ -99,7 +99,7 @@ Generated files are replaced when the content changes; manual edits to a generat
 
 ### Period summaries
 
-Press **Summary** in the Tasks toolbar to summarize **Today**, **This week**, and **This month** in one action. The host creates (or reuses) a DSH session titled `tasks-daily` attached to an existing workspace (the first existing workspace), sends it prompts for all three periods containing each period's overview and the recorded daily Markdown files, and opens the session. `POST /api/dsh.tasks` also accepts `{ "op": "summarizePeriods" }` for all three periods, or `{ "op": "summarizePeriod", "period": "today|week|month" }` for one. The first summary creates and renames the session; later summaries reuse the remembered session id. If the remembered session is not attached to any workspace, a new grouped session is created.
+Press **Insights** in the Tasks toolbar to summarize **Today**, **This week**, and **This month** in one action. The host creates (or reuses) a DSH session titled `tasks-daily` attached to an existing workspace (the first existing workspace), sends it prompts for all three periods containing each period's overview and the recorded daily Markdown files, and opens the session. `POST /api/dsh.tasks` also accepts `{ "op": "summarizePeriods" }` for all three periods, or `{ "op": "summarizePeriod", "period": "today|week|month" }` for one. The first summary creates and renames the session; later summaries reuse the remembered session id. If the remembered session is not attached to any workspace, a new grouped session is created.
 
 ## UI
 

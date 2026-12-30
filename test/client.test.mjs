@@ -766,7 +766,7 @@ test('action controls keep their visible text labels', async () => {
     [...container.querySelectorAll('.dskt-chart-metric')].map((el) => el.textContent),
     ['任务', 'Tokens', '时长', '调用'],
   )
-  assert.equal(container.querySelector('.dskt-summary-btn').textContent, '总结')
+  assert.equal(container.querySelector('.dskt-summary-btn').textContent, 'Insights')
   assert.equal(container.querySelector('.dskt-select').value, 'running')
   assert.ok([...container.querySelectorAll('.dskt-statuschip')].some((el) => el.textContent.includes('运行中')))
 })

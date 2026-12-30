@@ -93,7 +93,7 @@ Host 会为每个本地日历日写入一份 Markdown 工作记录，路径为 `
 
 ### 周期总结
 
-点击 Tasks 工具栏中的 **总结**，会一次总结 **今天**、**本周** 和 **本月** 三个维度：Host 创建（或复用）一个标题为 `tasks-daily` 并归属到已有工作区（第一个已有工作区）的 DSH 会话，向会话发送包含各周期概览和已记录每日 Markdown 文件的提示词，并打开该会话。`POST /api/dsh.tasks` 也支持 `{ "op": "summarizePeriods" }` 一次总结三个周期，或 `{ "op": "summarizePeriod", "period": "today|week|month" }` 总结单个周期。首次总结会创建并重命名会话，之后的总结会复用记住的会话 id；如果记住的会话不在任何工作区中，会新建一个已分组的会话。
+点击 Tasks 工具栏中的 **Insights**，会一次总结 **今天**、**本周** 和 **本月** 三个维度：Host 创建（或复用）一个标题为 `tasks-daily` 并归属到已有工作区（第一个已有工作区）的 DSH 会话，向会话发送包含各周期概览和已记录每日 Markdown 文件的提示词，并打开该会话。`POST /api/dsh.tasks` 也支持 `{ "op": "summarizePeriods" }` 一次总结三个周期，或 `{ "op": "summarizePeriod", "period": "today|week|month" }` 总结单个周期。首次总结会创建并重命名会话，之后的总结会复用记住的会话 id；如果记住的会话不在任何工作区中，会新建一个已分组的会话。
 
 ## 界面
 
