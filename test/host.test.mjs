@@ -1066,3 +1066,61 @@ test('host compacts the session before auto-continuing a max-tokens task', async
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.deepEqual(order, ['idle', 'compact', 'prompt'])
 })
+
+test('host resumes sessions whose turn was running when the process restarted', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-restart-'))
+  const now = Date.now()
+  const events = [
+    { type: 'user/message', seq: 0, time: now, data: { content: [{ type: 'text', text: '重启后继续' }], source: { kind: 'user' } } },
+    { type: 'turn/start', seq: 1, time: now + 1, data: { turn: 1 } },
+    {
+      type: 'assistant/message', seq: 2, time: now + 2,
+      data: {
+        turn: 1, step: 1,
+        message: { role: 'assistant', content: [{ type: 'text', text: '处理中' }], source: { provider: 'self', model: 'deepseek-v4.1-flash' } },
+        usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+      },
+    },
+    { type: 'session/title', seq: 3, time: now + 3, data: { title: '重启续跑任务' } },
+  ]
+  const path = await writeLog(root, 'session-restart', events)
+  const facility = makeStoreFacility()
+  const first = makeMockCtx({
+    persistence: { async list() { return [] } },
+    storageFacility: facility,
+    sessionController: { async prompt() {} },
+  })
+  apply(first.ctx)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const listener = (first.listeners.get('session/event') ?? [])[0]
+  assert.ok(listener)
+  listener({ id: 'session-restart' }, { type: 'turn/start', data: { turn: 1 } })
+  await new Promise((resolve) => setTimeout(resolve, 10))
+
+  const prompts = []
+  const second = makeMockCtx({
+    persistence: {
+      async list() {
+        return [{
+          header: { id: 'session-restart', createdAt: now, cwd: '/repo' },
+          revision: 'r1',
+          location: { kind: 'jsonl', path },
+        }]
+      },
+    },
+    storageFacility: facility,
+    sessionController: {
+      async prompt(request) {
+        prompts.push(request)
+        return { accepted: true }
+      },
+    },
+    agents: new Map(),
+  })
+  apply(second.ctx)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal(prompts.length, 1)
+  assert.equal(prompts[0].sessionId, 'session-restart')
+  assert.match(prompts[0].requestId, /^dsh-tasks-restart:/)
+  assert.match(prompts[0].content[0].text, /restarted/)
+})
