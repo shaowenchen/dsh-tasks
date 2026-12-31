@@ -52,6 +52,17 @@ dsh plugin --profile web add github:shaowenchen/dsh-tasks
 
 `dsh plugin --profile web update dsh-tasks` 会按安装时的来源刷新 GitHub 安装的包。固定到某个 commit 的安装（`#<commit>`）会停留在该 commit，直到再次执行 `add`。
 
+### 本地开发与升级
+
+本地迭代同样统一走 GitHub 源；使用本地目录的 `link:` / `file:` 安装方式已废弃，本插件不支持：
+
+1. 在本地仓库修改并测试。
+2. commit 并 push 到 `github.com/shaowenchen/dsh-tasks`。
+3. 执行 `dsh plugin --profile web update dsh-tasks`（或重新执行 `dsh plugin --profile web add github:shaowenchen/dsh-tasks`），安装刚刚推送的提交。
+4. 如果 profile 没有热更新，再重启 `dsh web`。
+
+profile 依赖必须写成 `"dsh-tasks": "github:shaowenchen/dsh-tasks"`，`node_modules/dsh-tasks` 必须是从 GitHub 复制安装的实体目录，不是软链。
+
 ### 卸载
 
 ```sh

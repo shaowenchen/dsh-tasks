@@ -57,6 +57,17 @@ dsh plugin --profile web add github:shaowenchen/dsh-tasks
 package from its spec. A commit-pinned install (`#<commit>`) stays on that commit
 until you run `add` again.
 
+### Local development and upgrades
+
+Local iteration also uses the GitHub source; installing from a local checkout with `link:` or `file:` is deprecated and unsupported for this plugin:
+
+1. Edit and test in the local checkout.
+2. Commit and push to `github.com/shaowenchen/dsh-tasks`.
+3. Run `dsh plugin --profile web update dsh-tasks` (or re-run `dsh plugin --profile web add github:shaowenchen/dsh-tasks`) to install the pushed commit.
+4. Restart `dsh web` if the profile is not hot-reloaded.
+
+The profile dependency must be `"dsh-tasks": "github:shaowenchen/dsh-tasks"`, and `node_modules/dsh-tasks` must be a normal directory copied from GitHub, not a symlink.
+
 ### Uninstall
 
 ```sh
