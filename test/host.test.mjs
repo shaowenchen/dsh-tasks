@@ -1124,3 +1124,38 @@ test('host resumes sessions whose turn was running when the process restarted', 
   assert.match(prompts[0].requestId, /^dsh-tasks-restart:/)
   assert.match(prompts[0].content[0].text, /restarted/)
 })
+
+test('host resumes recent interrupted sessions on the first upgraded start', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-tasks-restart-fallback-'))
+  const now = Date.now()
+  const events = [
+    { type: 'user/message', seq: 0, time: now, data: { content: [{ type: 'text', text: '升级后继续' }], source: { kind: 'user' } } },
+    { type: 'turn/start', seq: 1, time: now + 1, data: { turn: 1 } },
+    { type: 'session/title', seq: 2, time: now + 2, data: { title: '升级续跑任务' } },
+  ]
+  const path = await writeLog(root, 'session-legacy-restart', events)
+  const prompts = []
+  const { ctx } = makeMockCtx({
+    persistence: {
+      async list() {
+        return [{
+          header: { id: 'session-legacy-restart', createdAt: now, cwd: '/repo' },
+          revision: 'r1',
+          location: { kind: 'jsonl', path },
+        }]
+      },
+    },
+    storageFacility: makeStoreFacility(),
+    sessionController: {
+      async prompt(request) {
+        prompts.push(request)
+        return { accepted: true }
+      },
+    },
+    agents: new Map(),
+  })
+  apply(ctx)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal(prompts.length, 1)
+  assert.equal(prompts[0].sessionId, 'session-legacy-restart')
+})
