@@ -130,7 +130,7 @@ A bar chart above the toolbar shows one bar per time bucket for the selected per
 
 ### Mobile layout
 
-On narrow screens the main Tasks panel stacks the overview cards, gives the chart metrics a full-width segmented row, turns the toolbar into full-width rows, and compacts the timeline, task cards, error/warning banners, model rows and scheduled section. The conversation Tasks view collapses to a single column on phones and compacts its stats, model rows and timeline, while the plugin configuration page and floating panel use tighter mobile spacing, full-width inputs and safe-area insets.
+On narrow screens the main Tasks panel stacks the overview cards, gives the chart metrics a full-width segmented row, turns the toolbar into full-width rows with wrapping period tabs, and compacts the timeline, task cards, error/warning banners, model rows and scheduled section. The conversation Tasks view collapses to a single column on phones and compacts its stats, model rows and timeline, while the plugin configuration page and floating panel use tighter mobile spacing, full-width inputs and safe-area insets. Touch targets are at least about 40×40px, form inputs use 16px text to prevent iOS focus zoom, long titles/paths/models wrap anywhere, chart columns scroll inside the chart container, and the assignment dialog becomes a full-viewport, internally scrollable panel.
 
 ### Conversation Tasks view
 

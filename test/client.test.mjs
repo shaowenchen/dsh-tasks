@@ -537,14 +537,34 @@ test('Models panel wraps model name and values when space is limited', async () 
 test('responsive CSS adds safe-area padding, full prompt text and touch targets', async () => {
   const { container } = await renderPanel()
   const css = container.ownerDocument.getElementById('dsh-tasks-styles').textContent
+  assert.match(css, /\.dskt-root\{[^}]*overflow-x:hidden/)
+  assert.match(css, /\.dskt-page\{[^}]*width:100%;min-width:0/)
+  assert.match(css, /\.dskt-assign-backdrop,\.dskt-assign-backdrop \*\{box-sizing:border-box\}/)
   assert.match(css, /\.dskt-page\{padding:14px max\(16px,env\(safe-area-inset-right\)\)/)
   assert.match(css, /\.dskt-prompt\{display:block;-webkit-line-clamp:unset/)
   assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-btn\{height:40px\}/)
+  assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-search,\.dskt-select\{height:40px;font-size:16px\}/)
   assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-statuschip\{min-height:30px\}/)
   assert.match(css, /\.dskt-statuschip::before\{[^}]*top:-6px;bottom:-6px\}/)
   assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-config-input,\.dskt-config-save\{height:40px\}/)
+  assert.match(css, /@media \(max-width:1024px\)\{[\s\S]*?\.dskt-live-itemtitle\{display:flex;align-items:center;min-height:40px/)
+  assert.match(css, /@media \(hover:none\) and \(pointer:coarse\)\{[\s\S]*?\.dskt-btn\{min-height:40px\}/)
+  assert.match(css, /\.dskt-toolbar-filters>\.dskt-periods\{width:100%;flex-wrap:wrap\}/)
   assert.match(css, /\.dskt-toolbar-actions\{[^}]*margin-left:auto/)
   assert.match(css, /\.dskt-toolbar-actions\{width:100%;justify-content:flex-end\}/)
+})
+
+test('chart columns use 40px touch targets on compact viewports', async () => {
+  const previousWidth = Object.getOwnPropertyDescriptor(dom.window, 'innerWidth')
+  Object.defineProperty(dom.window, 'innerWidth', { value: 390, configurable: true, writable: true })
+  try {
+    const { container } = await renderPanel()
+    const bars = container.querySelector('.dskt-chart-bars')
+    assert.ok(bars)
+    assert.match(bars.getAttribute('style'), /minmax\(40px/)
+  } finally {
+    if (previousWidth) Object.defineProperty(dom.window, 'innerWidth', previousWidth)
+  }
 })
 
 test('model panel speed ignores historical averages while task cards keep the end-state average', async () => {
