@@ -286,6 +286,29 @@ test('client bundle registers sidebar entry and main panel with locale dictionar
   assert.ok(dicts.zh['delta.tokens'] && dicts.en['delta.tokens'])
   assert.ok(dicts.zh['models.liveSpeedTitle'] && dicts.en['models.liveSpeedTitle'])
   assert.ok(dicts.zh['models.taskLiveSpeedTitle'] && dicts.en['models.taskLiveSpeedTitle'])
+  const clickableKeys = [
+    'panel.retry',
+    'approval.reject', 'approval.allow',
+    'task.openAction', 'task.todoDone', 'task.todoReopen', 'task.todoDelete',
+    'todo.assign', 'todo.newSession', 'todo.back',
+    'answer.open', 'live.collapse', 'live.expand', 'config.save',
+    'scheduled.hide', 'scheduled.show',
+    'summary.button', 'summary.working',
+    'period.today', 'period.weekShort', 'period.monthShort', 'period.all',
+    'status.allShort', 'status.incompleteShort', 'status.total',
+    'chart.metric.tasks', 'chart.metric.tokens', 'chart.metric.duration', 'chart.metric.calls',
+  ]
+  for (const key of clickableKeys) {
+    const en = dicts.en[key]
+    assert.ok(en, `missing en label for ${key}`)
+    assert.equal(en.trim().split(/\s+/).length, 1, `en clickable label must be one word: ${key}=${en}`)
+    const zh = dicts.zh[key]
+    assert.ok(zh, `missing zh label for ${key}`)
+    if (/[\u4e00-\u9fff]/.test(zh)) {
+      const chars = zh.replace(/…/g, '').replace(/\s+/g, '')
+      assert.ok(chars.length >= 2 && chars.length <= 4, `zh clickable label must be 2-4 chars: ${key}=${zh}`)
+    }
+  }
   const sidebar = host.registrations.find((r) => r.slot === 'sidebar.panellist')
   assert.equal(sidebar.options.id, 'tasks')
   assert.equal(sidebar.options.label(), '任务')
@@ -868,6 +891,8 @@ test('manual todo tasks render with done and delete actions', async () => {
   await act(async () => click(container.querySelector('.dskt-todo-assign')))
   const modal = container.querySelector('.dskt-assign-modal')
   assert.ok(modal)
+  assert.equal(container.querySelector('.dskt-todo-assign').textContent, '发送')
+  assert.equal(container.querySelector('.dskt-todo-assign').getAttribute('title'), '发送到会话')
   assert.match(modal.textContent, /主工作区/)
   assert.match(modal.textContent, /\/home\/u\/code/)
   assert.doesNotMatch(modal.textContent, /实现任务面板/)
@@ -875,6 +900,8 @@ test('manual todo tasks render with done and delete actions', async () => {
   await act(async () => click(modal.querySelector('.dskt-assign-workspace')))
   assert.match(modal.textContent, /实现任务面板/)
   assert.ok(modal.querySelector('.dskt-assign-new'))
+  assert.equal(modal.querySelector('.dskt-assign-new').textContent, '新建')
+  assert.equal(modal.querySelector('.dskt-assign-new').getAttribute('title'), '新建会话')
   const target = modal.querySelector('.dskt-assign-session[data-session-id="sess-1"]')
   assert.ok(target)
   await act(async () => click(target))
@@ -1198,6 +1225,8 @@ test('floating panel reminds pending questions and jumps to the session', async 
   assert.match(item.textContent, /待回答/)
   const open = item.querySelector('.dskt-answer .dskt-answer-open')
   assert.ok(open)
+  assert.equal(open.textContent, '打开')
+  assert.equal(open.getAttribute('title'), '前往会话')
   await act(async () => click(open))
   assert.deepEqual(opened, ['sess-1'])
   assert.equal(container.querySelector('.dskt-live'), null)
@@ -1991,10 +2020,14 @@ test('the scheduled tasks section keeps its own collapse control', async () => {
   const { container } = await renderPanel()
   const button = container.querySelector('.dskt-section-head .dskt-toggle')
   assert.ok(button)
-  assert.equal(button.textContent, '收起详情')
+  assert.equal(button.textContent, '收起')
+  assert.equal(button.getAttribute('title'), '收起定时任务')
+  assert.equal(button.getAttribute('aria-expanded'), 'true')
   await act(async () => click(button))
   assert.equal(container.querySelector('.dskt-sched'), null)
-  assert.equal(button.textContent, '展开详情')
+  assert.equal(button.textContent, '展开')
+  assert.equal(button.getAttribute('title'), '展开定时任务')
+  assert.equal(button.getAttribute('aria-expanded'), 'false')
 })
 
 test('period filters use the prompt timestamp even for running tasks', async () => {
